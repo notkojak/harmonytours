@@ -10,6 +10,7 @@
 	import { getZoneFillExpression } from '$lib/zones/drawStyles.js';
 	import {
 		appliquerEclairage3D,
+		configurerFondMiniature,
 		CARTE_3D_PITCH,
 		CARTE_3D_STYLE_URL,
 		FILL_OPACITY,
@@ -168,6 +169,7 @@
 			}
 
 			m.on('load', () => {
+				configurerFondMiniature(m);
 				appliquerEclairage3D(m);
 				ensureLayers();
 			});

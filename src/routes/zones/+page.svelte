@@ -49,6 +49,7 @@
 		ZONE_RED,
 		ZONE_PALETTE,
 		appliquerEclairage3D,
+		configurerFondMiniature,
 		CARTE_3D_PITCH,
 		CARTE_3D_STYLE_URL,
 		FILL_OPACITY,
@@ -1242,6 +1243,7 @@
 			zoneMarkers.clear();
 
 			m.on('load', () => {
+				configurerFondMiniature(m);
 				appliquerEclairage3D(m);
 				const d = new mapboxDrawMod({
 					displayControlsDefault: false,

@@ -40,7 +40,36 @@ export const LIGHT_STYLE_URL = 'mapbox://styles/mapbox/light-v11';
 export const CARTE_3D_STYLE_URL = 'mapbox://styles/mapbox/standard';
 
 // Inclinaison de la caméra : sans elle, le fond Standard reste vu du dessus.
-export const CARTE_3D_PITCH = 45;
+// 55° donne la vue de maquette demandée, sans rendre les rues illisibles.
+export const CARTE_3D_PITCH = 55;
+
+/**
+ * Réglages du fond Standard pour un rendu « ville miniature » : bâtiments et
+ * végétation en volume, étiquettes commerciales masquées, thème atténué.
+ * Les noms de rues restent affichés (utile au terrain).
+ *
+ * Limite de Mapbox Standard : les bâtiments restent des volumes extrudés depuis
+ * les empreintes. Les toits en tuiles, fenêtres, cheminées et variantes de
+ * modèles par bâtiment ne sont pas possibles sans un moteur 3D séparé.
+ */
+export function configurerFondMiniature(m: MapboxMap): void {
+	const reglages: Array<[string, string | boolean]> = [
+		['show3dObjects', true],
+		['showPointOfInterestLabels', false],
+		['showTransitLabels', false],
+		['showLandmarkIcons', true],
+		['showLandmarkIconLabels', false],
+		['showPedestrianRoads', true],
+		['theme', 'faded']
+	];
+	for (const [cle, valeur] of reglages) {
+		try {
+			m.setConfigProperty('basemap', cle, valeur);
+		} catch {
+			// Clé absente de cette version du fond : on l'ignore.
+		}
+	}
+}
 
 /**
  * Applique l'éclairage du fond Standard selon le thème : jour en clair, nuit en

@@ -13,6 +13,7 @@
 	import DoorStatusPin from '$lib/components/DoorStatusPin.svelte';
 	import {
 		appliquerEclairage3D,
+		configurerFondMiniature,
 		CARTE_3D_PITCH,
 		CARTE_3D_STYLE_URL,
 		encreLibellesLieux,
@@ -424,6 +425,7 @@
 			}
 
 			m.on('load', () => {
+				configurerFondMiniature(m);
 				appliquerEclairage3D(m);
 				// Sans inclinaison, la 3D Standard reste vue du dessus.
 				m.easeTo({ pitch: CARTE_3D_PITCH, duration: 0 });
