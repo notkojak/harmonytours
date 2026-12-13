@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { GitMerge, LoaderCircle, Pencil, ShieldOff, Wrench } from '@lucide/svelte';
+	import { GitMerge, KeyRound, LoaderCircle, Pencil, ShieldOff, Wrench } from '@lucide/svelte';
 	import { useAction, useMutation, useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
 	import type { Id } from '../../convex/_generated/dataModel.js';
@@ -69,6 +69,7 @@
 	const createEmploye = useAction(api.employes.create);
 	const updateEmploye = useMutation(api.employes.update);
 	const fireEmploye = useAction(api.employes.fire);
+	const resetEmployePassword = useAction(api.employes.resetPassword);
 	const generateUploadUrl = useMutation(api.users.generatePhotoUploadUrl);
 	const setPhoto = useMutation(api.users.setPhoto);
 	const removePhoto = useMutation(api.users.removePhoto);
@@ -183,6 +184,12 @@
 	let editBusy = $state(false);
 	let editError = $state('');
 
+	// --- Réinitialisation d'un mot de passe (administrateur) ---
+	let newPassword = $state('');
+	let passwordBusy = $state(false);
+	let passwordError = $state('');
+	let passwordDone = $state('');
+
 	function openEdit(employe: EmployeRow) {
 		editing = employe;
 		editFirstName = employe.firstName ?? '';
@@ -196,6 +203,33 @@
 		editPhoto = employe.photo ?? '';
 		photoError = '';
 		editError = '';
+		newPassword = '';
+		passwordError = '';
+		passwordDone = '';
+	}
+
+	// Change le mot de passe de l'employé ouvert et ferme ses sessions.
+	async function handleResetPassword() {
+		if (!editing) return;
+		passwordError = '';
+		passwordDone = '';
+		if (newPassword.trim().length < 6) {
+			passwordError = 'Le mot de passe doit contenir au moins 6 caractères.';
+			return;
+		}
+		passwordBusy = true;
+		try {
+			await resetEmployePassword({
+				employeId: editing._id as Id<'users'>,
+				password: newPassword
+			});
+			newPassword = '';
+			passwordDone = 'Mot de passe changé. Les sessions ouvertes de cet employé sont fermées.';
+		} catch (e) {
+			passwordError = errorMessage(e, 'Changement impossible.');
+		} finally {
+			passwordBusy = false;
+		}
 	}
 
 	let photoInput = $state<HTMLInputElement | null>(null);
@@ -936,6 +970,44 @@
 									class="border-0 bg-card2 shadow-none"
 								/>
 							</div>
+						</div>
+
+						<div class="space-y-2 rounded-2xl bg-card2 p-3">
+							<div class="flex items-center justify-between gap-2">
+								<p class="text-[12px] font-medium text-foreground">Mot de passe</p>
+								<p class="text-[11px] text-muted-foreground">6 caractères minimum</p>
+							</div>
+							<div class="flex flex-wrap items-center gap-2">
+								<Input
+									id="editPassword"
+									type="password"
+									autocomplete="new-password"
+									placeholder="Nouveau mot de passe"
+									bind:value={newPassword}
+									class="h-9 min-w-40 flex-1 bg-card shadow-none"
+								/>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									class="gap-1.5"
+									disabled={passwordBusy || newPassword.trim().length < 6}
+									onclick={handleResetPassword}
+								>
+									{#if passwordBusy}
+										<LoaderCircle class="size-3.5 animate-spin" />
+									{:else}
+										<KeyRound class="size-3.5" />
+									{/if}
+									Réinitialiser
+								</Button>
+							</div>
+							{#if passwordDone}
+								<p class="text-[11px] text-emerald-600 dark:text-emerald-300">{passwordDone}</p>
+							{/if}
+							{#if passwordError}
+								<p class="text-[11px] text-destructive">{passwordError}</p>
+							{/if}
 						</div>
 
 						<div class="grid grid-cols-2 gap-3">
