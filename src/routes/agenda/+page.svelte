@@ -140,36 +140,22 @@
 		return map;
 	});
 
-	// Dates de pose et de métrage : une entrée par date, rattachée à sa vente.
+	// Dates de pose uniquement : une entrée par date, rattachée à sa vente.
+	// Les métrages ne s'affichent plus dans l'agenda (ils restent traités dans
+	// la fiche client/vente et dans les alertes de ventes).
 	const poses = $derived.by((): PoseRow[] =>
 		(ventes.data ?? []).flatMap((v) => {
 			const vendeur = v.vendeurDisplay ?? v.vendeurName ?? null;
-			return [
-				...(v.datesPoses ?? []).map((p) => ({
-					id: p.id,
-					kind: 'pose' as const,
-					venteId: v._id,
-					date: p.date,
-					time: p.time ?? null,
-					note: p.note ?? null,
-					contactName: v.contactName,
-					vendeur
-				})),
-				...(v.dateMetrage
-					? [
-							{
-								id: 'metrage',
-								kind: 'metrage' as const,
-								venteId: v._id,
-								date: v.dateMetrage,
-								time: null,
-								note: null,
-								contactName: v.contactName,
-								vendeur
-							}
-						]
-					: [])
-			];
+			return (v.datesPoses ?? []).map((p) => ({
+				id: p.id,
+				kind: 'pose' as const,
+				venteId: v._id,
+				date: p.date,
+				time: p.time ?? null,
+				note: p.note ?? null,
+				contactName: v.contactName,
+				vendeur
+			}));
 		})
 	);
 	const posesByDate = $derived.by(() => {
@@ -506,7 +492,6 @@
 		{ label: 'RDV', dot: 'bg-brand' },
 		{ label: 'Confortation', dot: 'bg-fuchsia-500' },
 		{ label: 'Pose', dot: 'bg-orange-500' },
-		{ label: 'Métrage', dot: 'bg-teal-500' },
 		{ label: 'Annulé', dot: 'bg-red-500' }
 	];
 
