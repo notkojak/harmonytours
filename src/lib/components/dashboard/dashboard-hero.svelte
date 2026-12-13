@@ -110,13 +110,11 @@
 			</div>
 
 			{#if meteo}
-				<div
-					class="flex [scrollbar-width:none] gap-1 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden"
-				>
+				<div class="grid grid-cols-6 gap-1">
 					{#each meteo.heures as h (h.heure)}
 						<div
 							class={[
-								'flex w-[46px] shrink-0 flex-col items-center gap-1 rounded-xl py-2 tabular-nums transition-colors',
+								'flex min-w-0 flex-col items-center gap-1 rounded-xl py-2 tabular-nums transition-colors',
 								h.heure === heureCourante
 									? 'bg-primary text-primary-foreground shadow-sm'
 									: 'bg-glass-1 text-ink-soft'
@@ -130,10 +128,10 @@
 					{/each}
 				</div>
 			{:else if chargement}
-				<div class="flex gap-1 overflow-hidden">
+				<div class="grid grid-cols-6 gap-1 overflow-hidden">
 					{#each squelettes.slice(0, 6) as rang (rang)}
 						<div
-							class="skeleton h-[62px] w-[46px] shrink-0 rounded-xl"
+							class="skeleton h-[62px] w-full rounded-xl"
 							style={`animation-delay: ${rang * 70}ms`}
 						></div>
 					{/each}
