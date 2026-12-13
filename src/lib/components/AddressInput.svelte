@@ -5,15 +5,19 @@
 	import { DEPARTEMENTS, departementDe } from '$lib/data/territoire';
 
 	let {
+		id,
 		value = $bindable(''),
 		placeholder = 'Adresse',
+		inputClass = 'border-0 bg-card2 shadow-none',
 		max = 0,
 		onPick,
 		onPickDetails,
 		onEnter
 	}: {
+		id?: string;
 		value?: string;
 		placeholder?: string;
+		inputClass?: string;
 		/** nombre de suggestions affichées (0 = toutes) */
 		max?: number;
 		/** appelée avec le libellé retenu quand on clique une suggestion */
@@ -152,21 +156,22 @@
 
 <div class="relative">
 	<Input
+		{id}
 		type="text"
 		{placeholder}
 		bind:value={local}
 		oninput={() => search(local)}
 		onkeydown={(e) => e.key === 'Enter' && onEnter?.()}
-		class="border-0 bg-card2 shadow-none"
+		class={inputClass}
 	/>
 
 	{#if open || loading}
 		<div
-			class="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-line bg-card shadow-lg"
+			class="absolute z-20 mt-1.5 w-full overflow-hidden rounded-xl border border-line bg-card shadow-[var(--ombre-forte)]"
 		>
 			{#if loading}
-				<div class="flex items-center gap-2 px-3 py-2 text-[12px] text-muted-foreground">
-					<LoaderCircle class="size-3.5 animate-spin" />
+				<div class="flex items-center gap-2 px-3.5 py-2.5 text-[12px] text-muted-foreground">
+					<LoaderCircle class="size-3.5 animate-spin text-brand" />
 					Recherche…
 				</div>
 			{:else}
@@ -174,9 +179,9 @@
 					<button
 						type="button"
 						onclick={() => pick(suggestion)}
-						class="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-foreground transition-colors hover:bg-glass-2"
+						class="flex w-full items-center gap-2 px-3.5 py-2 text-left text-[12.5px] text-foreground transition-colors hover:bg-glass-2"
 					>
-						<MapPin class="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} />
+						<MapPin class="size-3.5 shrink-0 text-brand" strokeWidth={1.7} />
 						<span class="truncate">{suggestion.label}</span>
 					</button>
 				{/each}

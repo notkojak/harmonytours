@@ -35,10 +35,10 @@
 </script>
 
 {#if (ventesErreur.data?.length ?? 0) > 0}
-	<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+	<Card class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]">
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
-				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold text-destructive">
+				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold text-destructive">
 					<span class="text-[15px] leading-none" aria-hidden="true">⚠️</span>
 					Dossiers bloquants
 				</CardTitle>

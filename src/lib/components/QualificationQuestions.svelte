@@ -16,23 +16,24 @@
 
 	let { answers = $bindable(initialQualification()) }: { answers?: QualifAnswers } = $props();
 
-	let qualifOpen = $state(true);
+	// Le questionnaire reste fermé : on ne force pas sa saisie.
+	let qualifOpen = $state(false);
 
 	function chipClass(active: boolean): string {
 		return [
-			'rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all',
+			'inline-flex h-7 items-center rounded-full px-2.5 text-[11.5px] font-medium transition-all',
 			active
-				? 'border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/25'
-				: 'border-line bg-card2 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+				? 'bg-primary text-primary-foreground shadow-xs'
+				: 'bg-card text-muted-foreground hover:bg-glass-3 hover:text-foreground'
 		].join(' ');
 	}
 
 	function toggleClass(active: boolean): string {
 		return [
-			'flex items-center justify-center gap-1 rounded-lg px-3 py-1 text-[12px] font-medium transition-all',
+			'flex h-7 items-center justify-center gap-1 rounded-full px-3 text-[12px] font-medium transition-all',
 			active
-				? 'bg-primary text-primary-foreground shadow-sm shadow-primary/25'
-				: 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'
+				? 'bg-primary text-primary-foreground shadow-xs'
+				: 'text-muted-foreground hover:bg-card hover:text-foreground'
 		].join(' ');
 	}
 </script>
@@ -77,9 +78,7 @@
 {/snippet}
 
 {#snippet toggleRow(value: '' | 'oui' | 'non', set: (v: '' | 'oui' | 'non') => void)}
-	<div
-		class="relative inline-grid grid-cols-2 gap-1 rounded-xl border border-line bg-card2/60 p-0.5"
-	>
+	<div class="relative inline-grid grid-cols-2 gap-1 rounded-full bg-card p-1">
 		<button
 			type="button"
 			onclick={() => set(value === 'oui' ? '' : 'oui')}
@@ -97,17 +96,21 @@
 	</div>
 {/snippet}
 
-<div class="rounded-xl border border-line bg-card2/40">
+<div class="overflow-hidden rounded-2xl bg-card2/60">
 	<button
 		type="button"
 		onclick={() => (qualifOpen = !qualifOpen)}
-		class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-card2/70"
+		class="flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-card2/80"
 	>
-		<span class="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
-			<Sparkles class="size-3.5" strokeWidth={1.7} />
+		<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-brand/12 text-brand">
+			<Sparkles class="size-3.5" strokeWidth={1.8} />
 		</span>
-		<span class="text-[13px] font-semibold">Questions découverte</span>
-		<span class="rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-semibold text-primary">
+		<span class="text-[11px] font-bold tracking-[0.1em] text-muted-foreground uppercase">
+			Questions découverte
+		</span>
+		<span
+			class="rounded-full bg-brand/12 px-2 py-0.5 text-[10.5px] font-bold text-brand tabular-nums"
+		>
 			{qualifAnswered(answers)}/12
 		</span>
 		<ChevronDown
@@ -119,7 +122,7 @@
 	</button>
 
 	{#if qualifOpen}
-		<div class="space-y-3.5 border-t border-line px-3 py-3.5">
+		<div class="space-y-4 px-4 pt-1 pb-4">
 			<div>
 				{@render qHeader(1, 'Nombre de personnes dans le foyer ?')}
 				{@render chipGroup(
@@ -154,13 +157,13 @@
 					<Input
 						bind:value={answers.achatDetail}
 						placeholder="Quel type de rénovation ?"
-						class="mt-1.5 h-8 w-64 border-input bg-base text-[13px]"
+						class="mt-2 h-9 w-64 rounded-xl border-0 bg-card text-[12.5px] shadow-none"
 					/>
 				{:else if answers.achat === 'Autre…'}
 					<Input
 						bind:value={answers.achatDetail}
 						placeholder="Précisez…"
-						class="mt-1.5 h-8 w-56 border-input bg-base text-[13px]"
+						class="mt-2 h-9 w-56 rounded-xl border-0 bg-card text-[12.5px] shadow-none"
 					/>
 				{/if}
 			</div>
@@ -171,12 +174,12 @@
 					<Input
 						bind:value={answers.metierMme}
 						placeholder="Métier madame"
-						class="h-8 border-input bg-base text-[13px]"
+						class="h-9 rounded-xl border-0 bg-card text-[12.5px] shadow-none"
 					/>
 					<Input
 						bind:value={answers.metierM}
 						placeholder="Métier monsieur"
-						class="h-8 border-input bg-base text-[13px]"
+						class="h-9 rounded-xl border-0 bg-card text-[12.5px] shadow-none"
 					/>
 				</div>
 			</div>
@@ -194,12 +197,12 @@
 					(v) => (answers.chauffage = answers.chauffage === v ? '' : v)
 				)}
 				{#if answers.chauffage}
-					<div class="mt-1.5 flex items-center gap-1.5">
+					<div class="mt-2 flex items-center gap-1.5">
 						<Input
 							bind:value={answers.chauffageCout}
 							inputmode="numeric"
 							placeholder="Coût mensuel"
-							class="h-8 w-40 border-input bg-base text-[13px]"
+							class="h-9 w-40 rounded-xl border-0 bg-card text-[12.5px] shadow-none"
 						/>
 						<span class="text-[11.5px] text-muted-foreground">€ / mois</span>
 					</div>
@@ -212,7 +215,7 @@
 			</div>
 
 			{#if answers.connait === 'oui'}
-				<div class="rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-2">
+				<div class="rounded-xl bg-brand/[0.08] px-3 py-2.5">
 					{@render qHeader(9, 'Fourchette tarifaire de la concurrence ?')}
 					{@render chipGroup(
 						concurrenceOptions,
@@ -231,7 +234,7 @@
 				)}
 			</div>
 
-			<div class="rounded-lg border border-line bg-card2/60 px-2.5 py-2">
+			<div class="rounded-xl bg-card/70 px-3 py-2.5">
 				{@render qHeader(11, "SONCAS — leviers d'achat ?")}
 				{@render chipGroupMulti(
 					soncasOptions,

@@ -90,6 +90,8 @@ const contacts = defineTable({
 	phone: v.optional(v.string()),
 	// Téléphone normalisé (chiffres seuls) : détection de doublons.
 	phoneKey: v.optional(v.string()),
+	// Nom normalisé sans accents : détection de doublons par agence.
+	nameKey: v.optional(v.string()),
 	projet: v.optional(v.string()),
 	// Suppression douce : la fiche et ses ventes restent en base et
 	// réapparaissent tant que la purge n'est pas demandée.
@@ -141,6 +143,8 @@ const contacts = defineTable({
 		v.array(
 			v.object({
 				at: v.number(),
+				// Type du suivi archivé : RDV (défaut, entrées plus anciennes) ou rappel.
+				type: v.optional(v.union(v.literal('rdv'), v.literal('rappel'))),
 				reason: v.optional(v.string()),
 				status: v.optional(
 					v.union(
@@ -182,7 +186,9 @@ const contacts = defineTable({
 })
 	.index('by_agency', ['agencyId'])
 	.index('by_createdBy', ['createdBy'])
-	.index('by_phone_key', ['phoneKey']); // Ventes : un contact devient client via une ou plusieurs ventes. Chaque vente
+	.index('by_phone_key', ['phoneKey'])
+	.index('by_agency_phone_key', ['agencyId', 'phoneKey'])
+	.index('by_agency_name_key', ['agencyId', 'nameKey']); // Ventes : un contact devient client via une ou plusieurs ventes. Chaque vente
 // contient plusieurs produits (TVA + montant HT) et son vendeur.
 // Le statut de la vente peut être : en attente (défaut — pas encore
 // validée), valide, erreur ou annulée.
@@ -215,14 +221,13 @@ const ventes = defineTable({
 			produit: v.string(),
 			// Conservé optionnel pour les ventes existantes ; plus utilisé dans l'UI.
 			famille: v.optional(v.string()),
-			// Taux effectif de la ligne : 5,5 / 10 / 20 pour les ventes historiques,
-			// taux moyen (TVA / HT) pour une vente saisie en montants de TVA.
-			tva: v.number(),
+			// Taux conservé uniquement pour les ventes historiques.
+			tva: v.optional(v.number()),
 			montantHT: v.number()
 		})
 	),
-	// Détail des montants de TVA saisis, un par taux (5,5 / 10 / 20) : sert à
-	// réafficher et à modifier une vente sans perdre la répartition.
+	// Ancien détail TVA conservé uniquement pour valider les documents historiques.
+	// Les nouvelles saisies enregistrent directement les totaux HT et TTC.
 	tvaDetail: v.optional(
 		v.array(
 			v.object({
@@ -232,7 +237,8 @@ const ventes = defineTable({
 		)
 	),
 	totalHT: v.number(),
-	totalTVA: v.number(),
+	// Ancien total dérivé, conservé facultatif pour compatibilité historique.
+	totalTVA: v.optional(v.number()),
 	totalTTC: v.number(),
 	// Dates de pose (installation, livraison) rattachées à la vente : elles
 	// apparaissent dans l'agenda et ne comptent dans aucune statistique de RDV.
@@ -347,8 +353,8 @@ export default defineSchema({
 		.index('by_createdAt', ['createdAt'])
 		.index('by_agency', ['agencyId']),
 
-	// Zones de prospection (carte Mapbox) : polygones dessinés sur la carte,
-	// avec la date de dernière prospection pour le suivi.
+	// Secteurs de prospection partagés par toute l'agence : polygones Mapbox et
+	// date de dernière prospection pour piloter la prochaine tournée.
 	zones: defineTable({
 		// Identifiant externe (UUID généré côté client), utilisé par les features
 		// dessinées sur la carte. Le `_id` Convex reste interne.
@@ -363,9 +369,9 @@ export default defineSchema({
 		// personnalisée et devient verte une fois la dernière prospection
 		// vieille de plus de 6 mois.
 		greenWhenOld: v.optional(v.boolean()),
-		// Commerciaux affectés à la zone (nom + photo affichés en titre côté web).
+		// Anciennes affectations individuelles : gardées temporairement pour migration.
 		commercialIds: v.optional(v.array(v.id('users'))),
-		// Ancien champ mono-commercial : conservé pour les zones déjà enregistrées.
+		// Ancien champ mono-commercial : gardé temporairement pour migration.
 		commercialId: v.optional(v.id('users')),
 		// Agence propriétaire de la zone : chaque agence ne voit que ses zones.
 		agencyId: v.optional(v.id('agences')),
@@ -488,6 +494,7 @@ export default defineSchema({
 		.index('by_user', ['userId'])
 		.index('by_user_visited', ['userId', 'visitedAt'])
 		.index('by_agency', ['agencyId'])
+		.index('by_agency_visited', ['agencyId', 'visitedAt'])
 		.index('by_agency_updated', ['agencyId', 'updatedAt'])
 		.index('by_user_updated', ['userId', 'updatedAt'])
 		// Vérification « cette porte a-t-elle déjà un RDV ? » sans scan complet.

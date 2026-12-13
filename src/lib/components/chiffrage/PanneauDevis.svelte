@@ -21,7 +21,7 @@
 		TVA_LABEL,
 		type LigneDevis
 	} from '$lib/data/book';
-	import { REMISE_MAX, RESPONSABLE_POSES, type Deblocage } from '$lib/data/deblocage';
+	import { RESPONSABLE_POSES, type Deblocage } from '$lib/data/deblocage';
 	import { effacerChantiers } from '$lib/data/regroupement';
 	import { TEXTE_SUCCES } from '$lib/chiffrage-style';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -30,7 +30,6 @@
 	import { authState } from '$lib/auth-state.svelte';
 	import { isAdministrateur } from '$lib/data/roles';
 	import RegroupementClient from './RegroupementClient.svelte';
-	import Anneau from './Anneau.svelte';
 
 	let {
 		lignes = $bindable<LigneDevis[]>([]),
@@ -236,13 +235,15 @@
 		<!-- La remise ne se saisit pas : elle s'ouvre avec le code du responsable
 		     des poses, saisi dans le regroupement présenté au client. -->
 		{#if deblocage}
-			<div class="rounded-2xl bg-brand/10 px-2.5 py-2">
+			<div class="rounded-2xl bg-card px-2.5 py-2">
 				<div class="flex items-center gap-2">
-					<Anneau progres={deblocage.remise / REMISE_MAX} taille={40} epaisseur={3} ton="brand">
-						<span class="text-[10.5px] font-black {TEXTE_SUCCES}">−{deblocage.remise}%</span>
-					</Anneau>
+					<span
+						class="grid size-10 shrink-0 place-items-center rounded-full bg-brand/15 {TEXTE_SUCCES}"
+					>
+						<Check class="size-4" strokeWidth={2.6} />
+					</span>
 					<div class="min-w-0 flex-1">
-						<p class="text-[12.5px] font-bold text-ink">Place de pose débloquée</p>
+						<p class="text-[12.5px] font-bold text-ink">Place réservée dans le planning de pose</p>
 						<p class="truncate text-[10.5px] text-ink-soft">
 							{euro.format(montantOffert)} offerts · {jourDo(deblocage.le)}
 						</p>
@@ -317,7 +318,7 @@
 			</div>
 			{#if remise > 0}
 				<div class="flex items-center justify-between text-[12.5px]">
-					<span class="font-semibold {TEXTE_SUCCES}">Remise −{remise} %</span>
+					<span class="font-semibold {TEXTE_SUCCES}">Remise</span>
 					<span class="font-bold {TEXTE_SUCCES} tabular-nums">−{euro.format(remiseHT)}</span>
 				</div>
 			{/if}

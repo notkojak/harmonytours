@@ -471,6 +471,13 @@ export const listTeamMembers = query({
 		);
 		// Contact par id : sert au partage des ventes (vendeur + créateur du contact).
 		const contactById = new Map(contacts.map((c) => [c._id, c]));
+		// Index mémoire pour éviter de reparcourir toutes les ventes à chaque RDV.
+		const ventesByContact = new Map<Id<'contacts'>, Doc<'ventes'>[]>();
+		for (const vente of ventes) {
+			const lignes = ventesByContact.get(vente.contactId) ?? [];
+			lignes.push(vente);
+			ventesByContact.set(vente.contactId, lignes);
+		}
 
 		type Stats = {
 			rdvTap: number;
@@ -550,53 +557,76 @@ export const listTeamMembers = query({
 			return partners(contact?.createdBy, vente?.vendeurId);
 		};
 
-		// RDV : suivi courant de type RDV, contacts traités compris. Un dossier marqué
-		// « traité » garde ses RDV dans les chiffres : le RDV a bien été pris puis
-		// traité pendant la période, seul son rangement dans les onglets change.
-		// Les compteurs RDV TAP / GMS / total sont rattachés à la DATE DE PRISE du RDV
-		// (dernière entrée de `rdvHistory`, posée par la fiche contact), et non
-		// plus à sa date de planification : un RDV pris le 30 pour le mois
-		// suivant compte le 30. Un RDV reporté ne compte qu'une fois, seul le
-		// RDV en cours du contact étant compté.
-		// Le RDV compte 1 pour le créateur du contact uniquement (son pipeline).
-		// Le RDV traité (déballé / vendu) reste rattaché à la date PLANIFIÉE du
-		// RDV (fu.date) et est partagé : 0,5 pour le créateur et 0,5 pour le
-		// commercial du RDV / vendeur de la vente (binôme). Les ventes et le CA
-		// sont partagés dans la boucle ventes ci-dessous.
-		for (const c of contacts) {
+		// Prises de RDV d'un contact : chaque entrée de l'historique correspond à
+		// un rendez-vous pris. On ignore les archives de rappel. Le RDV en cours
+		// (suivi courant) est la dernière entrée ; les précédentes restent des RDV
+		// antérieurs, qui continuent de compter.
+		type Rendezvous = {
+			at: number;
+			motif?: 'confortation' | 'gestion';
+			status?: 'annulé' | 'déballé' | 'vendu' | 'à reprogrammer';
+			date?: string;
+		};
+		const rdvPrisesDe = (c: Doc<'contacts'>): Rendezvous[] => {
 			const fu = c.followUp;
-			if (!fu || fu.type !== 'rdv') continue;
-			// Un RDV de confortation est un rendez-vous de suivi : il ne compte ni
-			// dans les RDV pris, ni dans les RDV traités.
-			if (fu.motif === 'confortation') continue;
-			const treated = fu.status === 'vendu' || fu.status === 'déballé';
-			// Date de prise : dernière prise de RDV enregistrée. Repli sur la date
-			// du contact pour les RDV antérieurs à la mise en place de l'historique.
-			const lastRdv = c.rdvHistory?.[c.rdvHistory.length - 1];
-			const takenAt = lastRdv?.at ?? c.dateContact ?? c._creationTime;
-			const takenInPeriod = takenAt >= startTs && takenAt < endTs;
-			const plannedInPeriod = fu.date >= startISO && fu.date < endISO;
-
-			// RDV complet : 1 pour le créateur du contact, à la date de prise.
-			if (takenInPeriod && c.createdBy && visibleIds.has(c.createdBy)) {
-				const s = get(c.createdBy);
-				if (c.source === 'TAP') s.rdvTap += 1;
-				else if (c.source === 'GMS') s.rdvGms += 1;
-				s.total += 1;
+			const courant = fu?.type === 'rdv';
+			const entries = (c.rdvHistory ?? []).filter(
+				(e) => typeof e === 'number' || e.type !== 'rappel'
+			);
+			if (entries.length === 0) {
+				if (!courant || !fu) return [];
+				return [
+					{
+						at: c.dateContact ?? c._creationTime,
+						motif: fu.motif,
+						status: fu.status,
+						date: fu.date
+					}
+				];
 			}
+			return entries.map((e, i) => {
+				const obj = typeof e === 'object' ? e : undefined;
+				const estCourant = courant && i === entries.length - 1;
+				return {
+					at: obj?.at ?? c.dateContact ?? c._creationTime,
+					motif: estCourant ? fu?.motif : obj?.motif,
+					status: estCourant ? fu?.status : obj?.status,
+					date: estCourant ? fu?.date : obj?.date
+				};
+			});
+		};
+		// Les historiques sont calculés une seule fois par contact : la même
+		// fonction sert aux RDV traités et à la déduplication des ventes.
+		const rdvByContact = new Map(contacts.map((contact) => [contact._id, rdvPrisesDe(contact)]));
 
-			// RDV traité : partagé 0,5 / 0,5 avec le commercial du RDV ou le
-			// vendeur de la vente (un RDV « vendu » peut n'avoir aucun commercial
-			// renseigné, le binôme se voit alors via la vente).
-			if (treated && plannedInPeriod) {
-				// La vente du contact porte le binôme ; on préfère une vente valide,
-				// mais une vente annulée compte quand même (elle a été conclue).
-				const sale =
-					ventes.find((v) => v.contactId === c._id && v.statut !== 'annulée') ??
-					ventes.find((v) => v.contactId === c._id);
-				const { ids, share } = binome(sale, c);
-				for (const id of ids) {
-					get(id).rdvTraites += share;
+		// RDV : un contact peut avoir plusieurs rendez-vous (nouveau RDV ajouté
+		// sans supprimer le précédent). Chaque prise compte dans la période de sa
+		// date de prise, et chaque RDV traité dans celle de sa date planifiée.
+		// Le RDV compte 1 pour le créateur du contact uniquement (son pipeline).
+		// Le RDV traité (déballé / vendu) est partagé 0,5 / 0,5 avec le commercial
+		// du RDV ou le vendeur de la vente (binôme).
+		for (const c of contacts) {
+			for (const prise of rdvByContact.get(c._id) ?? []) {
+				// Un RDV de confortation est un rendez-vous de suivi : il ne compte
+				// ni dans les RDV pris, ni dans les RDV traités.
+				if (prise.motif === 'confortation') continue;
+				if (prise.at >= startTs && prise.at < endTs && c.createdBy && visibleIds.has(c.createdBy)) {
+					const s = get(c.createdBy);
+					if (c.source === 'TAP') s.rdvTap += 1;
+					else if (c.source === 'GMS') s.rdvGms += 1;
+					s.total += 1;
+				}
+				const treated = prise.status === 'vendu' || prise.status === 'déballé';
+				if (treated && prise.date && prise.date >= startISO && prise.date < endISO) {
+					// La vente du contact porte le binôme ; on préfère une vente valide,
+					// mais une vente annulée compte quand même (elle a été conclue).
+					const ventesContact = ventesByContact.get(c._id) ?? [];
+					const sale =
+						ventesContact.find((v) => v.statut !== 'annulée') ?? ventesContact[0];
+					const { ids, share } = binome(sale, c);
+					for (const id of ids) {
+						get(id).rdvTraites += share;
+					}
 				}
 			}
 		}
@@ -614,18 +644,26 @@ export const listTeamMembers = query({
 			if (v.date < startTs || v.date >= endTs) continue;
 			const contact = contactById.get(v.contactId);
 			const fu = contact?.followUp;
-			// Le RDV est déjà compté par la boucle RDV (contact traité compris) : la
-			// vente ne doit pas ajouter une seconde fois le même dossier.
+			// Le RDV est déjà compté par la boucle RDV (contact traité compris, y
+			// compris un RDV archivé) : la vente ne doit pas ajouter une seconde
+			// fois le même dossier.
 			const rdvDejaCompte =
-				fu?.type === 'rdv' &&
-				fu.date >= startISO &&
-				fu.date < endISO &&
-				(fu.status === 'vendu' || fu.status === 'déballé');
+				!!contact &&
+				(rdvByContact.get(contact._id) ?? []).some(
+					(p) =>
+						(p.status === 'vendu' || p.status === 'déballé') &&
+						!!p.date &&
+						p.date >= startISO &&
+						p.date < endISO
+				);
 			if (rdvDejaCompte) continue;
 			// Le seul RDV de la fiche est une confortation : la vente compte dans
 			// le CA, mais pas comme un RDV traité.
 			const rdvConfortation =
-				fu?.type === 'rdv' && fu.motif === 'confortation' && fu.date >= startISO && fu.date < endISO;
+				fu?.type === 'rdv' &&
+				fu.motif === 'confortation' &&
+				fu.date >= startISO &&
+				fu.date < endISO;
 			if (rdvConfortation) continue;
 			const { ids, share } = binome(v, contact);
 			for (const id of ids) get(id).rdvTraites += share;

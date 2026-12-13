@@ -15,14 +15,6 @@
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card/index.js';
 	import ContactDialog, { type ContactRow } from '$lib/components/ContactDialog.svelte';
 	import VenteParcours from '$lib/components/VenteParcours.svelte';
-	import {
-		Table,
-		TableBody,
-		TableCell,
-		TableHead,
-		TableHeader,
-		TableRow
-	} from '$lib/components/ui/table/index.js';
 
 	const ventes = useQuery(api.ventes.listVentes, () => (authState.isAuthenticated ? {} : 'skip'));
 
@@ -87,168 +79,131 @@
 	};
 
 	function produitsOf(v: { produits: { produit: string }[] }): string {
-		return v.produits.map((p) => p.produit).join(', ');
+		return v.produits
+			.map((p) => (p.produit.toLocaleLowerCase('fr-FR').includes('photovoltaïque') ? 'PV' : p.produit))
+			.join(', ');
 	}
 
 	function formatDate(ts: number): string {
 		return new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 	}
 
-	// En-têtes et cellules partagent le même pas horizontal serré : le tableau
-	// (9 colonnes) tient dans la carte sans défilement latéral.
-	const CELL = 'px-2.5 py-3';
 	const paiementCourt = (paiement: string | null | undefined): string =>
 		paiement === 'financement' ? 'Financement' : paiement === 'comptant' ? 'Comptant' : '—';
-	const HEAD =
-		'px-2.5 py-2.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase';
 </script>
 
-<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+<Card class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]">
 	<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 		<div class="min-w-0">
-			<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+			<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 				<span class="text-[15px] leading-none" aria-hidden="true">🧾</span>
 				Ventes du mois
 				<Badge variant="secondary" class="rounded-full bg-card2 px-2">
 					{affichees.length} ventes
 				</Badge>
 			</CardTitle>
-			<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">Suivi des dossiers</p>
+			<p class="mt-1 pl-6 text-[12px] font-medium text-muted-foreground">Suivi des dossiers</p>
+		</div>
+		<div class="rounded-xl bg-brand/8 px-3 py-2 text-right">
+			<p class="text-[9.5px] font-semibold tracking-wider text-muted-foreground uppercase">
+				Total TTC
+			</p>
+			<p class="mt-0.5 text-[14px] font-bold text-foreground tabular-nums">{fmt(totalTTC)} €</p>
 		</div>
 	</CardHeader>
 	<CardContent class="px-5 pt-3 pb-5">
-		<div class="overflow-x-auto rounded-2xl">
-			<Table class="border-separate border-spacing-y-1.5">
-				<TableHeader>
-					<TableRow class="border-transparent bg-transparent hover:bg-transparent">
-						<TableHead class={HEAD}>Statut</TableHead>
-						<TableHead class={HEAD}>Confortation</TableHead>
-						<TableHead class={HEAD}>Paiement</TableHead>
-						<TableHead class={[HEAD, 'hidden lg:table-cell']}>Date</TableHead>
-						<TableHead class={HEAD}>Commercial</TableHead>
-						<TableHead class={HEAD}>Client</TableHead>
-						<TableHead class={[HEAD, 'hidden 2xl:table-cell']}>Produits</TableHead>
-						<TableHead class={HEAD}>Parcours</TableHead>
-						<TableHead class={[HEAD, 'text-right']}>Total</TableHead>
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{#each affichees as vente (vente._id)}
-						<TableRow
-							class={[
-								'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-xl [&>td:last-child]:rounded-r-xl',
-								vente.statut === 'annulée'
-									? '[&:hover>td]:bg-red-500/[0.1] [&>td]:bg-red-500/[0.06]'
-									: vente.statut === 'en attente'
-										? '[&:hover>td]:bg-amber-500/[0.1] [&>td]:bg-amber-500/[0.06]'
-										: '[&:hover>td]:bg-glass-3 [&>td]:bg-card2'
-							].join(' ')}
-							onclick={() => openFiche(vente)}
-						>
-							<TableCell class={CELL}>
-								<span class={[PUCE_FINE, statutClass(vente.statut)].join(' ')}>
-									{statutLabel(vente.statut)}
-								</span>
-							</TableCell>
-							<TableCell class={CELL}>
-								<span class={[PUCE_FINE, confortationClass(vente.confortee)].join(' ')}>
-									{confortationLabel(vente.confortee)}
-								</span>
-							</TableCell>
-							<TableCell class={CELL}>
-								{#if vente.paiement}
-									<span
-										class={[
-											PUCE_FINE,
-											paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
-										].join(' ')}
-									>
-										{paiementCourt(vente.paiement)}
-									</span>
-								{:else}
-									<span class="text-[12.5px] text-muted-foreground">—</span>
-								{/if}
-							</TableCell>
-							<TableCell
-								class={[
-									CELL,
-									'hidden text-[12.5px] whitespace-nowrap text-muted-foreground lg:table-cell'
-								]}
-							>
+		<div class="space-y-2">
+			{#each affichees as vente (vente._id)}
+				{@const vendeurLabel = prenoms(vente.vendeurDisplay ?? vente.vendeurName)}
+				{@const produits = produitsOf(vente)}
+				<button
+					type="button"
+					class={[
+						'grid w-full gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors sm:grid-cols-[minmax(0,1.4fr)_minmax(170px,auto)] sm:items-center sm:px-3.5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(170px,auto)]',
+						vente.statut === 'annulée'
+							? 'border-red-500/15 bg-red-500/[0.035] hover:bg-red-500/[0.07]'
+							: vente.statut === 'en attente'
+								? 'border-amber-500/20 bg-amber-500/[0.04] hover:bg-amber-500/[0.08]'
+								: 'border-line/70 bg-card2/55 hover:border-brand/25 hover:bg-brand/[0.035]'
+					].join(' ')}
+					onclick={() => openFiche(vente)}
+				>
+					<span class="min-w-0">
+						<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+							<span class="text-[13.5px] leading-snug font-semibold text-foreground break-words">
+								{vente.contactName}
+							</span>
+							<span class="text-[10.5px] text-muted-foreground tabular-nums">
 								{formatDate(vente.date)}
-							</TableCell>
-							<TableCell class={CELL}>
-								<div class="flex items-center gap-1.5">
-									<Avatar
-										photo={photoForName(vente.vendeurName)}
-										label={vente.vendeurName
-											.split(' ')
-											.map((part) => part[0])
-											.join('')}
-										class="size-6 bg-muted text-[9px] font-bold text-muted-foreground"
-									/>
-									<span
-										class="block max-w-[5rem] truncate text-[12.5px] text-muted-foreground"
-										title={vente.vendeurDisplay ?? vente.vendeurName}
-									>
-										{prenoms(vente.vendeurDisplay ?? vente.vendeurName)}
-									</span>
-								</div>
-							</TableCell>
-							<TableCell class={CELL}>
+							</span>
+						</span>
+						<span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+							<Avatar
+								photo={photoForName(vente.vendeurName)}
+								label={vendeurLabel.split(/\s+et\s+/i).map((part) => part[0]).join('')}
+								class="size-5 shrink-0 bg-muted text-[8px] font-bold text-muted-foreground"
+							/>
+							<span class="min-w-0 whitespace-normal leading-snug break-words">
+								{vendeurLabel}
+							</span>
+						</span>
+					</span>
+
+					<span class="min-w-0 sm:col-span-2 lg:col-span-1">
+						<span class="flex flex-wrap items-center gap-1.5">
+							<span class={[PUCE_FINE, statutClass(vente.statut)].join(' ')}>
+								{statutLabel(vente.statut)}
+							</span>
+							<span class={[PUCE_FINE, confortationClass(vente.confortee)].join(' ')}>
+								{confortationLabel(vente.confortee)}
+							</span>
+							{#if vente.paiement}
 								<span
-									class="block max-w-[7.5rem] truncate text-[12.5px] font-medium text-foreground"
-									title={vente.contactName}
+									class={[
+										PUCE_FINE,
+										paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
+									].join(' ')}
 								>
-									{vente.contactName}
+									{paiementCourt(vente.paiement)}
 								</span>
-							</TableCell>
-							<TableCell class={[CELL, 'hidden 2xl:table-cell']}>
-								<span
-									class="block max-w-[8rem] truncate text-[12.5px] text-muted-foreground"
-									title={produitsOf(vente)}
-								>
-									{produitsOf(vente) || '—'}
-								</span>
-							</TableCell>
-							<TableCell class={CELL}>
-								<VenteParcours {vente} />
-							</TableCell>
-							<TableCell class={[CELL, 'text-right whitespace-nowrap']}>
-								<div class="flex flex-col items-end leading-tight">
-									<span class="text-[12.5px] font-semibold text-foreground tabular-nums">
-										{fmt(vente.totalTTC)} €
-									</span>
-									<span class="text-[10.5px] text-muted-foreground tabular-nums">
-										{fmt(vente.totalHT)} € HT
-									</span>
-								</div>
-							</TableCell>
-						</TableRow>
-					{/each}
-					{#if affichees.length === 0 && !ventes.isLoading}
-						<TableRow class="border-0 hover:bg-transparent">
-							<TableCell
-								colspan={9}
-								class="px-4 py-8 text-center text-[13px] text-muted-foreground"
-							>
-								Aucune vente pour le moment.
-							</TableCell>
-						</TableRow>
-					{/if}
-				</TableBody>
-			</Table>
+							{/if}
+						</span>
+						{#if produits}
+							<span class="mt-1.5 block whitespace-normal text-[11px] leading-snug text-muted-foreground break-words">
+								{produits}
+							</span>
+						{/if}
+					</span>
+
+					<span
+						class="flex min-w-0 items-center justify-between gap-3 sm:col-start-2 sm:row-start-1 sm:flex-col sm:items-end sm:justify-center lg:col-start-auto lg:row-start-auto"
+					>
+						<span class="min-w-0 flex-1 sm:flex-none">
+							<VenteParcours {vente} />
+						</span>
+						<span class="flex shrink-0 flex-col items-end leading-tight tabular-nums">
+							<span class="text-[13.5px] font-bold text-foreground">{fmt(vente.totalTTC)} €</span>
+							<span class="mt-0.5 text-[10.5px] text-muted-foreground">{fmt(vente.totalHT)} € HT</span>
+						</span>
+					</span>
+				</button>
+			{/each}
+			{#if affichees.length === 0 && !ventes.isLoading}
+				<div class="rounded-2xl border border-dashed border-line-strong px-4 py-10 text-center">
+					<p class="text-[13px] font-medium text-foreground">Aucune vente ce mois-ci</p>
+					<p class="mt-1 text-[11.5px] text-muted-foreground">
+						Les nouveaux dossiers apparaîtront ici.
+					</p>
+				</div>
+			{/if}
 		</div>
 
 		<div
-			class="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card2 px-3 py-2.5"
+			class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 px-1 pt-3"
 		>
-			<span class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-				Total
-			</span>
-			<span class="flex items-baseline gap-3 text-[12.5px] tabular-nums">
-				<span class="text-muted-foreground">{fmt(totalHT)} € HT</span>
-				<span class="font-bold text-foreground">{fmt(totalTTC)} € TTC</span>
+			<span class="text-[11px] font-medium text-muted-foreground">Cumul du mois · HT</span>
+			<span class="text-[12px] font-semibold text-foreground tabular-nums">
+				{fmt(totalHT)} € HT
 			</span>
 		</div>
 

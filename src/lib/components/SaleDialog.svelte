@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { LoaderCircle } from '@lucide/svelte';
+	import { LoaderCircle, ShoppingBag } from '@lucide/svelte';
 	import { useMutation, useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
 	import type { Id } from '../../convex/_generated/dataModel.js';
@@ -23,6 +23,12 @@
 	import { FAMILLES } from '$lib/data/catalogue';
 	import { dateInputToMs, msToDateInput } from '$lib/data/dates';
 	import { FI_STATUTS, fiStatutOf, type FiStatut } from '$lib/data/vente-suivi';
+	import {
+		civiliteChipClass,
+		CONTACT_FIELD_CLASS,
+		CONTACT_LABEL_CLASS,
+		CONTACT_SECTION_CLASS
+	} from '$lib/data/contact-ui';
 
 	let {
 		open = $bindable(false),
@@ -41,9 +47,9 @@
 		contactCreatedByName?: string;
 		venteId?: string;
 		initialVente?: {
-			produits: { produit: string; tva: number; montantHT: number }[];
-			// Montants de TVA par taux, tels qu'ils ont été saisis.
-			tvaDetail?: { taux: number; montant: number }[] | null;
+			produits: { produit: string; montantHT: number }[];
+			totalHT?: number;
+			totalTTC?: number;
 			vendeurId?: string | null;
 			binomeIds?: string[] | null;
 			binomeNames?: string[] | null;
@@ -103,24 +109,16 @@
 	const isEdit = $derived(!!venteId);
 	const titre = $derived(isEdit ? 'Modifier la vente' : 'Ajouter une vente');
 
-	// Un prix HT, puis le montant de TVA de chaque taux utilisé, et le TTC qui
-	// additionne le tout. Plusieurs taux peuvent cohabiter dans une même vente.
-	const TAUX = ['5.5', '10', '20'] as const;
-	type Taux = (typeof TAUX)[number];
-	const TAUX_LABEL: Record<Taux, string> = { '5.5': '5,5 %', '10': '10 %', '20': '20 %' };
-
 	let famille = $state('');
 	let prixHT = $state('');
-	let tvaMontants = $state<Record<Taux, string>>({ '5.5': '', '10': '', '20': '' });
+	let prixTTC = $state('');
 	let busy = $state(false);
 	let error = $state('');
 
-	const vide = (): Record<Taux, string> => ({ '5.5': '', '10': '', '20': '' });
 	const num = (v: string) => parseFloat(String(v ?? '').replace(',', '.')) || 0;
 
 	const totalHT = $derived(num(prixHT));
-	const totalTVA = $derived(TAUX.reduce((s, k) => s + num(tvaMontants[k]), 0));
-	const totalTTC = $derived(totalHT + totalTVA);
+	const totalTTC = $derived(num(prixTTC));
 
 	const fmt = (n: number) =>
 		n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -133,28 +131,11 @@
 			if (isEdit && initialVente && initialVente.produits.length > 0) {
 				const p = initialVente.produits;
 				famille = p[0].produit;
-				prixHT = String(Math.round(p.reduce((s, x) => s + x.montantHT, 0) * 100) / 100).replace(
-					'.',
-					','
-				);
-				// Le détail enregistré prime ; sinon on le retrouve depuis les lignes.
-				const parTaux: Record<Taux, number> = { '5.5': 0, '10': 0, '20': 0 };
-				if (initialVente.tvaDetail && initialVente.tvaDetail.length > 0) {
-					for (const d of initialVente.tvaDetail) {
-						const k = String(d.taux) as Taux;
-						if (k in parTaux) parTaux[k] += d.montant;
-					}
-				} else {
-					for (const ligne of p) {
-						const k = String(ligne.tva) as Taux;
-						if (k in parTaux) parTaux[k] += (ligne.montantHT * ligne.tva) / 100;
-					}
-				}
-				tvaMontants = {
-					'5.5': parTaux['5.5'] ? String(Math.round(parTaux['5.5'] * 100) / 100) : '',
-					'10': parTaux['10'] ? String(Math.round(parTaux['10'] * 100) / 100) : '',
-					'20': parTaux['20'] ? String(Math.round(parTaux['20'] * 100) / 100) : ''
-				};
+				prixHT = String(Math.round(p.reduce((s, x) => s + x.montantHT, 0) * 100) / 100);
+				const montantHT = p.reduce((s, ligne) => s + ligne.montantHT, 0);
+				const montantTTC =
+				initialVente.totalTTC ?? montantHT;
+				prixTTC = String(Math.round(montantTTC * 100) / 100);
 				const binomeEnregistre = (initialVente.binomeIds ?? []).filter(Boolean);
 				binomeIds = (
 					binomeEnregistre.length > 0
@@ -169,7 +150,7 @@
 			} else {
 				famille = '';
 				prixHT = '';
-				tvaMontants = vide();
+				prixTTC = '';
 				binomeIds = [];
 				venteDate = msToDateInput(Date.now());
 				paiement = 'comptant';
@@ -215,15 +196,12 @@
 			error = 'Renseigne un prix HT.';
 			return;
 		}
-		// Le prix HT et les montants de TVA saisis donnent le TTC. On enregistre une
-		// ligne au taux effectif (TVA totale / HT) pour que le serveur retrouve
-		// exactement ce TTC, et le détail par taux à côté pour l'affichage.
-		const tauxEffectif = totalTVA > 0 ? (totalTVA / totalHT) * 100 : 0;
-		const produits = [{ produit: famille, tva: tauxEffectif, montantHT: totalHT }];
-		const tvaDetail = TAUX.filter((k) => num(tvaMontants[k]) > 0).map((k) => ({
-			taux: parseFloat(k),
-			montant: num(tvaMontants[k])
-		}));
+		if (totalTTC < totalHT) {
+			error = 'Le total TTC doit être supérieur ou égal au total HT.';
+			return;
+		}
+		// HT et TTC sont les valeurs métier saisies ; Convex les conserve telles
+		// quelles et ne demande plus de ventilation TVA au formulaire.
 		const date = dateInputToMs(venteDate);
 		busy = true;
 		error = '';
@@ -231,8 +209,9 @@
 			if (isEdit && venteId) {
 				await updateVente({
 					venteId: venteId as Id<'ventes'>,
-					produits,
-					tvaDetail,
+					produit: famille,
+					totalHT,
+					totalTTC,
 					paiement,
 					...(paiement === 'financement' ? { fiStatut, fiAccepte: fiStatut === 'accepté' } : {}),
 					...(vendeurId ? { vendeurId: vendeurId as Id<'users'> } : {}),
@@ -242,8 +221,10 @@
 			} else {
 				await addVente({
 					contactId: contactId as Id<'contacts'>,
-					produits,
-					tvaDetail,
+					produit: famille,
+					totalHT,
+					totalTTC,
+					...(vendeurId ? { vendeurId: vendeurId as Id<'users'> } : {}),
 					paiement,
 					...(paiement === 'financement' ? { fiStatut, fiAccepte: fiStatut === 'accepté' } : {}),
 					...(vendeurId ? { vendeurId: vendeurId as Id<'users'> } : {}),
@@ -253,7 +234,7 @@
 			}
 			famille = '';
 			prixHT = '';
-			tvaMontants = vide();
+			prixTTC = '';
 			close();
 		} catch (e) {
 			error = e instanceof Error ? e.message : "Erreur lors de l'enregistrement de la vente.";
@@ -265,166 +246,166 @@
 
 <Dialog bind:open>
 	<DialogContent
-		class="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border-0 bg-card shadow-none sm:max-w-md"
+		class="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-[22px] border border-line bg-card p-0 shadow-[var(--ombre-forte)] sm:max-w-lg [&>[data-slot=dialog-close]]:top-3.5 [&>[data-slot=dialog-close]]:right-4 [&>[data-slot=dialog-close]]:rounded-full [&>[data-slot=dialog-close]]:bg-card2 [&>[data-slot=dialog-close]]:text-muted-foreground [&>[data-slot=dialog-close]]:hover:bg-ink [&>[data-slot=dialog-close]]:hover:text-background"
 	>
-		<DialogHeader>
-			<DialogTitle class="flex items-center gap-2 text-[14px] font-semibold">
-				<span class="grid size-8 place-items-center rounded-xl bg-card2 text-muted-foreground">
-					🛍️
+		<DialogHeader
+			class="shrink-0 border-b border-line/80 bg-gradient-to-r from-brand/[0.06] via-transparent to-transparent px-5 py-3.5 pr-14"
+		>
+			<DialogTitle class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+					<ShoppingBag class="size-4" strokeWidth={1.9} />
 				</span>
-				{titre}
+				<span class="min-w-0">
+					<span class="block text-[15px] leading-tight font-semibold text-foreground">
+						{titre}
+					</span>
+					<span class="mt-0.5 block text-[11.5px] font-normal text-muted-foreground">
+						Produit, binôme, totaux HT/TTC et mode de paiement
+					</span>
+				</span>
 			</DialogTitle>
 		</DialogHeader>
 
-		<div class="space-y-3">
-			<div class="space-y-1">
-				<Label for="famille" class="text-[11px] text-muted-foreground">Famille de produit</Label>
-				<Select type="single" value={famille} onValueChange={(v) => (famille = v as string)}>
-					<SelectTrigger id="famille" class="w-full border-0 bg-card2 shadow-none">
-						<span data-slot="select-value">{famille || 'Choisir une famille'}</span>
-					</SelectTrigger>
-					<SelectContent class="max-h-64 overflow-y-auto">
-						{#each FAMILLES as f (f)}
-							<SelectItem value={f}>{f}</SelectItem>
-						{/each}
-					</SelectContent>
-				</Select>
-			</div>
-
-			<!-- Binôme de la vente : deux personnes maximum, la première est le vendeur. -->
-			<div class="space-y-1">
-				<Label class="text-[11px] text-muted-foreground">
-					Binôme
-					<span class="ml-1 font-normal text-muted-foreground/70">2 personnes max.</span>
-				</Label>
-				<div class="flex flex-wrap gap-1">
-					{#each binomeOptions as option (option._id)}
-						{@const actif = binomeIds.includes(option._id)}
-						{@const principal = binomeIds[0] === option._id}
-						<button
-							type="button"
-							onclick={() => toggleBinome(option._id)}
-							aria-pressed={actif}
-							disabled={!actif && binomeIds.length >= 2}
-							class={[
-								'rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all disabled:opacity-40',
-								actif
-									? 'border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/25'
-									: 'border-0 bg-card2 text-muted-foreground hover:border-primary/40 hover:text-foreground'
-							].join(' ')}
-						>
-							{option.name}{principal ? ' · vendeur' : ''}
-						</button>
-					{/each}
+		<div class="min-h-0 flex-1 [scrollbar-width:thin] space-y-3.5 overflow-y-auto px-5 py-4">
+			<section class={[CONTACT_SECTION_CLASS, 'space-y-3.5'].join(' ')}>
+				<div class="space-y-1.5">
+					<Label for="famille" class={CONTACT_LABEL_CLASS}>Famille de produit</Label>
+					<Select type="single" value={famille} onValueChange={(v) => (famille = v as string)}>
+						<SelectTrigger id="famille" class={CONTACT_FIELD_CLASS}>
+							<span data-slot="select-value" class={famille ? '' : 'text-ink-mute'}>
+								{famille || 'Choisir une famille'}
+							</span>
+						</SelectTrigger>
+						<SelectContent class="max-h-64 overflow-y-auto">
+							{#each FAMILLES as f (f)}
+								<SelectItem value={f}>{f}</SelectItem>
+							{/each}
+						</SelectContent>
+					</Select>
 				</div>
-			</div>
 
-			<div class="space-y-1">
-				<Label for="prixHT" class="text-[11px] text-muted-foreground">Prix HT (€)</Label>
-				<Input
-					id="prixHT"
-					type="number"
-					min="0"
-					step="0.01"
-					inputmode="decimal"
-					placeholder="0,00"
-					bind:value={prixHT}
-					class="border-0 bg-card2 tabular-nums shadow-none"
-				/>
-			</div>
-
-			<!-- Une case par taux : on n'y met que les montants de TVA concernés. -->
-			<div class="space-y-1">
-				<Label class="text-[11px] text-muted-foreground">Montants de TVA (€)</Label>
-				<div class="grid grid-cols-3 gap-2">
-					{#each TAUX as taux (taux)}
-						<div class="space-y-1">
-							<p class="text-center text-[10.5px] font-medium text-muted-foreground">
-								{TAUX_LABEL[taux]}
-							</p>
-							<Input
-								id="tva{taux}"
-								type="number"
-								min="0"
-								step="0.01"
-								inputmode="decimal"
-								placeholder="0,00"
-								bind:value={tvaMontants[taux]}
-								class="border-0 bg-card2 px-2 text-center tabular-nums shadow-none"
-							/>
-						</div>
-					{/each}
-				</div>
-			</div>
-
-			<!-- Paiement : comptant, ou financement avec suivi du dossier FI. -->
-			<div class="space-y-1">
-				<Label class="text-[11px] text-muted-foreground">Paiement</Label>
-				<div class="grid grid-cols-2 gap-1 rounded-full bg-card2 p-1">
-					<button
-						type="button"
-						onclick={() => (paiement = 'comptant')}
-						class="h-8 rounded-full text-[12px] font-semibold transition-colors {paiement ===
-						'comptant'
-							? 'bg-primary text-primary-foreground'
-							: 'text-muted-foreground hover:text-foreground'}"
-					>
-						Comptant
-					</button>
-					<button
-						type="button"
-						onclick={() => (paiement = 'financement')}
-						class="h-8 rounded-full text-[12px] font-semibold transition-colors {paiement ===
-						'financement'
-							? 'bg-primary text-primary-foreground'
-							: 'text-muted-foreground hover:text-foreground'}"
-					>
-						Financement
-					</button>
-				</div>
-			</div>
-
-			{#if paiement === 'financement'}
-				<div class="space-y-1">
-					<Label class="text-[11px] text-muted-foreground">Dossier de financement</Label>
-					<div class="grid grid-cols-3 gap-1 rounded-full bg-card2 p-1">
-						{#each FI_STATUTS as etat (etat)}
+				<!-- Vendeurs de la vente : deux personnes maximum, la première est le vendeur principal. -->
+				<div class="space-y-1.5">
+					<div class="flex items-center justify-between gap-2">
+						<Label class={CONTACT_LABEL_CLASS}>Vendeurs</Label>
+						<span class="text-[11px] font-medium text-muted-foreground">2 vendeurs max.</span>
+					</div>
+					<div class="flex flex-wrap gap-1.5">
+						{#each binomeOptions as option (option._id)}
+							{@const actif = binomeIds.includes(option._id)}
+							{@const principal = binomeIds[0] === option._id}
 							<button
 								type="button"
-								onclick={() => (fiStatut = etat)}
-								class="h-8 rounded-full text-[12px] font-semibold transition-colors {fiStatut ===
-								etat
-									? etat === 'refusé'
-										? 'bg-red-500/15 text-red-700 dark:text-red-300'
-										: etat === 'accepté'
-											? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-											: 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
-									: 'text-muted-foreground hover:text-foreground'}"
+								onclick={() => toggleBinome(option._id)}
+								aria-pressed={actif}
+								disabled={!actif && binomeIds.length >= 2}
+								class={[civiliteChipClass(actif), 'disabled:opacity-40'].join(' ')}
 							>
-								{etat === 'en attente' ? 'En attente' : etat === 'accepté' ? 'Accepté' : 'Refusé'}
+								{option.name}{principal ? ' · vendeur' : ''}
 							</button>
 						{/each}
 					</div>
 				</div>
-			{/if}
+			</section>
 
-			<!-- Même hauteur de champ que les saisies, mais en lecture seule. -->
-			<div class="space-y-1">
-				<Label class="text-[11px] text-muted-foreground">Total TTC</Label>
-				<div class="flex h-11 items-center justify-between gap-3 rounded-xl bg-card2 px-3.5">
-					<span class="text-[11px] font-semibold tracking-wider text-brand uppercase">TTC</span>
-					<span class="text-[15px] font-bold text-ink tabular-nums">{fmt(totalTTC)} €</span>
+			<section class={[CONTACT_SECTION_CLASS, 'space-y-3.5'].join(' ')}>
+				<div class="grid grid-cols-2 gap-3">
+					<div class="space-y-1.5">
+						<Label for="prixHT" class={CONTACT_LABEL_CLASS}>Total HT (€)</Label>
+						<Input
+							id="prixHT"
+							type="number"
+							min="0"
+							step="0.01"
+							inputmode="decimal"
+							placeholder="0,00"
+							bind:value={prixHT}
+							class={[CONTACT_FIELD_CLASS, 'tabular-nums'].join(' ')}
+						/>
+					</div>
+					<div class="space-y-1.5">
+						<Label for="prixTTC" class={CONTACT_LABEL_CLASS}>Total TTC (€)</Label>
+						<Input
+							id="prixTTC"
+							type="number"
+							min="0"
+							step="0.01"
+							inputmode="decimal"
+							placeholder="0,00"
+							bind:value={prixTTC}
+							class={[CONTACT_FIELD_CLASS, 'tabular-nums'].join(' ')}
+						/>
+					</div>
 				</div>
-			</div>
+			</section>
+
+			<section class={[CONTACT_SECTION_CLASS, 'space-y-3'].join(' ')}>
+				<!-- Paiement : comptant, ou financement avec suivi du dossier FI. -->
+				<div class="space-y-1.5">
+					<Label class={CONTACT_LABEL_CLASS}>Paiement</Label>
+					<div class="grid h-10 grid-cols-2 gap-1 rounded-full border border-line/70 bg-card p-1">
+						<button
+							type="button"
+							onclick={() => (paiement = 'comptant')}
+							class="h-full rounded-full text-[12px] font-semibold transition-all {paiement ===
+							'comptant'
+								? 'bg-primary text-primary-foreground shadow-xs'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							Comptant
+						</button>
+						<button
+							type="button"
+							onclick={() => (paiement = 'financement')}
+							class="h-full rounded-full text-[12px] font-semibold transition-all {paiement ===
+							'financement'
+								? 'bg-primary text-primary-foreground shadow-xs'
+								: 'text-muted-foreground hover:text-foreground'}"
+						>
+							Financement
+						</button>
+					</div>
+				</div>
+
+				{#if paiement === 'financement'}
+					<div class="space-y-1.5">
+						<Label class={CONTACT_LABEL_CLASS}>Dossier de financement</Label>
+						<div class="grid h-10 grid-cols-3 gap-1 rounded-full border border-line/70 bg-card p-1">
+							{#each FI_STATUTS as etat (etat)}
+								<button
+									type="button"
+									onclick={() => (fiStatut = etat)}
+									class="h-full rounded-full text-[12px] font-semibold transition-all {fiStatut ===
+									etat
+										? etat === 'refusé'
+											? 'bg-red-500/15 text-red-700 dark:text-red-300'
+											: etat === 'accepté'
+												? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+												: 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+										: 'text-muted-foreground hover:text-foreground'}"
+								>
+									{etat === 'en attente' ? 'En attente' : etat === 'accepté' ? 'Accepté' : 'Refusé'}
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+			</section>
 
 			{#if error}
-				<p class="text-[12px] text-destructive">{error}</p>
+				<p
+					class="rounded-xl bg-destructive/10 px-3.5 py-2 text-[12px] font-medium text-destructive"
+				>
+					{error}
+				</p>
 			{/if}
 		</div>
 
-		<DialogFooter>
-			<Button variant="ghost" onclick={close}>Annuler</Button>
-			<Button onclick={save} disabled={busy || totalTTC <= 0}>
+		<DialogFooter
+			class="shrink-0 gap-2 border-t border-line/80 bg-card px-5 py-3.5 sm:items-center sm:justify-end"
+		>
+			<Button variant="ghost" size="sm" class="h-10 px-4" onclick={close}>Annuler</Button>
+			<Button size="sm" class="h-10 px-5" onclick={save} disabled={busy || totalTTC <= 0}>
 				{#if busy}
 					<LoaderCircle class="size-4 animate-spin" />
 				{/if}

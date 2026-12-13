@@ -29,7 +29,7 @@
 		['administrateur', 'directeur de zone'].includes(profile.data?.role ?? '')
 	);
 
-	let { date }: { date?: string } = $props();
+	let { date, embedded = false }: { date?: string; embedded?: boolean } = $props();
 
 	const todayISO = $derived.by(() => {
 		const d = new Date();
@@ -48,6 +48,21 @@
 					c.followUp?.type === 'rdv' && c.followUp.date === selectedDate && c.statut !== 'traité'
 			)
 			.sort((a, b) => (a.followUp?.time ?? '').localeCompare(b.followUp?.time ?? ''))
+	);
+
+	// Rappels dus à la date affichée : les échéances en retard restent visibles
+	// jusqu'à ce qu'elles soient traitées, avec les plus anciennes en premier.
+	const dueReminders = $derived.by(() =>
+		(contacts.data ?? [])
+			.filter(
+				(c) =>
+					c.followUp?.type === 'rappel' && c.followUp.date <= selectedDate && c.statut !== 'traité'
+			)
+			.sort(
+				(a, b) =>
+					(a.followUp?.date ?? '').localeCompare(b.followUp?.date ?? '') ||
+					(a.followUp?.time ?? '').localeCompare(b.followUp?.time ?? '')
+			)
 	);
 
 	// Événements du jour (réunions, formations, prospections…) à la date
@@ -132,89 +147,168 @@
 	}
 </script>
 
-<Card class="flex h-full flex-col gap-0 rounded-2xl border-0 py-0 shadow-none">
+<Card
+	class={[
+		'flex h-full flex-col gap-0 rounded-[22px] py-0',
+		embedded
+			? 'border-0 bg-transparent shadow-none'
+			: 'border border-line/80 bg-card shadow-sm shadow-black/[0.025]'
+	].join(' ')}
+>
 	<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 		<div class="min-w-0">
-			<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+			<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 				<span class="text-[15px] leading-none" aria-hidden="true">📅</span>
 				{planningTitle}
 				<Badge variant="secondary" class="rounded-full bg-card2 px-2">
-					{dayItems.length}
-					{dayItems.length > 1 ? 'éléments' : 'élément'}
+					{dayItems.length + dueReminders.length}
+					{dayItems.length + dueReminders.length > 1 ? 'actions' : 'action'}
 				</Badge>
 			</CardTitle>
 			<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
-				Rendez-vous et événements de la journée
+				Rendez-vous, événements et rappels à faire
 			</p>
 		</div>
 	</CardHeader>
 	<CardContent class="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-5">
-		{#if dayItems.length === 0}
-			<div class="flex flex-1 items-center justify-center py-10">
-				<p class="text-[12.5px] text-muted-foreground">Aucun RDV ni événement ce jour.</p>
-			</div>
-		{:else}
-			<ul class="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
-				{#each dayItems as item}
-					{#if item.kind === 'rdv'}
-						<button
-							type="button"
-							onclick={() => openFiche(item.rdv)}
-							class="flex w-full items-center gap-3 rounded-2xl bg-card2 px-3.5 py-2.5 text-left transition-colors hover:bg-glass-3"
-						>
-							<span class="w-11 shrink-0 font-mono text-[11.5px] font-medium text-foreground">
-								{item.time}
-							</span>
-							<div class="min-w-0 flex-1 leading-tight">
-								<p class="truncate text-[12.5px] font-semibold text-foreground">
-									{item.rdv.name}
-								</p>
-								<p class="truncate text-[11px] text-muted-foreground">
-									{item.rdv.projet || '—'}
-								</p>
-							</div>
-							<span class="hidden shrink-0 font-mono text-[10.5px] text-muted-foreground sm:block">
-								{formatPhone(item.rdv.phone) || ''}
-							</span>
-							<span
-								class={[
-									'shrink-0 rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase',
-									rdvStatusClass(item.rdv.followUp?.status, item.rdv.followUp?.motif)
-								].join(' ')}
-							>
-								{rdvStatusLabel(item.rdv.followUp?.status, item.rdv.followUp?.motif)}
-							</span>
-						</button>
-					{:else}
-						{@const meta = eventMeta(item.type)}
-						<div class="flex w-full items-center gap-3 rounded-2xl bg-card2 px-3.5 py-2.5">
-							<span class="w-11 shrink-0 font-mono text-[11.5px] font-medium text-foreground">
-								{item.time}
-							</span>
-							<div class="min-w-0 flex-1 leading-tight">
-								<p class="truncate text-[12.5px] font-semibold text-foreground">
-									{meta.emoji}
-									{item.titre || meta.label}
-								</p>
-								{#if item.secteur || item.membres}
-									<p class="truncate text-[11px] text-muted-foreground">
-										{item.secteur ? `📍 ${item.secteur}` : `👥 ${item.membres}`}
-									</p>
+		<div class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+			<section>
+				<div class="mb-1.5 flex items-center justify-between">
+					<p class="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+						À l’agenda
+					</p>
+					<span class="text-[10px] font-medium text-muted-foreground tabular-nums"
+						>{dayItems.length}</span
+					>
+				</div>
+				{#if dayItems.length === 0}
+					<p class="rounded-xl bg-card2 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+						Aucun rendez-vous ni événement prévu.
+					</p>
+				{:else}
+					<ul class="space-y-1.5">
+						{#each dayItems as item}
+							<li>
+								{#if item.kind === 'rdv'}
+									<button
+										type="button"
+										onclick={() => openFiche(item.rdv)}
+										class="flex w-full items-center gap-3 rounded-2xl bg-card2 px-3.5 py-2.5 text-left transition-colors hover:bg-glass-3"
+									>
+										<span class="w-11 shrink-0 font-mono text-[11.5px] font-medium text-foreground">
+											{item.time}
+										</span>
+										<div class="min-w-0 flex-1 leading-tight">
+											<p class="truncate text-[12.5px] font-semibold text-foreground">
+												{item.rdv.name}
+											</p>
+											<p class="truncate text-[11px] text-muted-foreground">
+												{item.rdv.projet || '—'}
+											</p>
+										</div>
+										<span
+											class="hidden shrink-0 font-mono text-[10.5px] text-muted-foreground sm:block"
+										>
+											{formatPhone(item.rdv.phone) || ''}
+										</span>
+										<span
+											class={[
+												'shrink-0 rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase',
+												rdvStatusClass(item.rdv.followUp?.status, item.rdv.followUp?.motif)
+											].join(' ')}
+										>
+											{rdvStatusLabel(item.rdv.followUp?.status, item.rdv.followUp?.motif)}
+										</span>
+									</button>
+								{:else}
+									{@const meta = eventMeta(item.type)}
+									<div class="flex w-full items-center gap-3 rounded-2xl bg-card2 px-3.5 py-2.5">
+										<span class="w-11 shrink-0 font-mono text-[11.5px] font-medium text-foreground">
+											{item.time}
+										</span>
+										<div class="min-w-0 flex-1 leading-tight">
+											<p class="truncate text-[12.5px] font-semibold text-foreground">
+												{meta.emoji}
+												{item.titre || meta.label}
+											</p>
+											{#if item.secteur || item.membres}
+												<p class="truncate text-[11px] text-muted-foreground">
+													{item.secteur ? `📍 ${item.secteur}` : `👥 ${item.membres}`}
+												</p>
+											{/if}
+										</div>
+										<span
+											class={[
+												'shrink-0 rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase',
+												meta.chip
+											].join(' ')}
+										>
+											{meta.label}
+										</span>
+									</div>
 								{/if}
-							</div>
-							<span
-								class={[
-									'shrink-0 rounded-sm px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase',
-									meta.chip
-								].join(' ')}
-							>
-								{meta.label}
-							</span>
-						</div>
-					{/if}
-				{/each}
-			</ul>
-		{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+
+			<section>
+				<div class="mb-1.5 flex items-center justify-between">
+					<p class="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+						Rappels à faire
+					</p>
+					<span class="text-[10px] font-medium text-muted-foreground tabular-nums"
+						>{dueReminders.length}</span
+					>
+				</div>
+				{#if dueReminders.length === 0}
+					<p class="rounded-xl bg-card2 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+						Aucun rappel en retard ou prévu aujourd’hui.
+					</p>
+				{:else}
+					<ul class="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+						{#each dueReminders as contact (contact._id)}
+							<li>
+								<button
+									type="button"
+									onclick={() => openFiche(contact)}
+									class="flex w-full items-center gap-2.5 rounded-xl bg-amber-500/10 px-3 py-2 text-left transition-colors hover:bg-amber-500/15"
+								>
+									<span
+										class="grid size-7 shrink-0 place-items-center rounded-full bg-amber-500/20 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+									>
+										{contact.name
+											.split(/\s+/)
+											.map((part) => part[0])
+											.join('')
+											.slice(0, 2)}
+									</span>
+									<span class="min-w-0 flex-1">
+										<span class="block truncate text-[11.5px] font-semibold text-foreground"
+											>{contact.name}</span
+										>
+										<span class="block truncate text-[10.5px] text-muted-foreground"
+											>{contact.projet || 'Rappel à effectuer'}</span
+										>
+									</span>
+									<span
+										class="shrink-0 rounded-full bg-amber-500/15 px-2 py-1 text-[9.5px] font-semibold text-amber-800 dark:text-amber-200"
+									>
+										{contact.followUp?.date === todayISO
+											? 'Aujourd’hui'
+											: new Date(`${contact.followUp?.date}T00:00:00`).toLocaleDateString('fr-FR', {
+													day: 'numeric',
+													month: 'short'
+												})}
+									</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+		</div>
 	</CardContent>
 
 	<ContactDialog bind:contact={selected} bind:open={dialogOpen} />

@@ -9,8 +9,9 @@
 	import { isInProspecting } from '$lib/zones/dates.js';
 	import { getZoneFillExpression } from '$lib/zones/drawStyles.js';
 	import {
-		STYLE_URL,
-		LIGHT_STYLE_URL,
+		appliquerEclairage3D,
+		CARTE_3D_PITCH,
+		CARTE_3D_STYLE_URL,
 		FILL_OPACITY,
 		zoneDisplayColor,
 		encreLibellesLieux
@@ -114,9 +115,11 @@
 			mapboxgl.accessToken = token;
 			const m = new mapboxglModule.Map({
 				container,
-				style: getTheme() === 'light' ? LIGHT_STYLE_URL : STYLE_URL,
+				style: CARTE_3D_STYLE_URL,
 				center: [0.6886, 47.3941],
 				zoom: 8,
+				// Même vue 3D que le mobile : caméra inclinée sur le relief.
+				pitch: CARTE_3D_PITCH,
 				attributionControl: false
 			});
 			map = m;
@@ -164,16 +167,19 @@
 				updateMap();
 			}
 
-			m.on('load', ensureLayers);
+			m.on('load', () => {
+				appliquerEclairage3D(m);
+				ensureLayers();
+			});
 
-			// Bascule automatique du style de la carte en fonction du thème.
+			// Bascule automatique de l'éclairage selon le thème. Le fond reste le
+			// même : les calques des zones ne sont pas détruits.
 			let currentLight = getTheme() === 'light';
 			const themeObserver = new MutationObserver(() => {
 				const light = getTheme() === 'light';
 				if (light === currentLight) return;
 				currentLight = light;
-				map?.setStyle(light ? LIGHT_STYLE_URL : STYLE_URL);
-				map?.once('style.load', ensureLayers);
+				appliquerEclairage3D(m);
 			});
 			themeObserver.observe(document.documentElement, {
 				attributes: true,
@@ -197,16 +203,13 @@
 	});
 </script>
 
-<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+<Card class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]">
 	<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 		<div class="min-w-0">
-			<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+		<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 				<span class="text-[15px] leading-none" aria-hidden="true">🗺️</span>
 				Prospection en cours
 			</CardTitle>
-			<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
-				{zones.length} zone{zones.length > 1 ? 's' : ''} · {enCours.length} en prospection
-			</p>
 		</div>
 		<a
 			href="/zones"

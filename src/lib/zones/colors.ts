@@ -1,4 +1,5 @@
 import type { Map as MapboxMap } from 'mapbox-gl';
+import { getTheme } from '../theme.js';
 import { isOlderThanSixMonths } from './dates.js';
 
 // Couleur par défaut d'une nouvelle zone (bleu).
@@ -33,6 +34,26 @@ export const OUTLINE_WIDTH = 2;
 
 export const STYLE_URL = 'mapbox://styles/mapbox/dark-v11';
 export const LIGHT_STYLE_URL = 'mapbox://styles/mapbox/light-v11';
+
+// Fond 3D Standard, le même que l'appli mobile : relief du terrain et
+// bâtiments en volume, vus d'une caméra inclinée.
+export const CARTE_3D_STYLE_URL = 'mapbox://styles/mapbox/standard';
+
+// Inclinaison de la caméra : sans elle, le fond Standard reste vu du dessus.
+export const CARTE_3D_PITCH = 45;
+
+/**
+ * Applique l'éclairage du fond Standard selon le thème : jour en clair, nuit en
+ * sombre. Le fond ne change pas, donc les calques et le tracé des zones
+ * restent en place.
+ */
+export function appliquerEclairage3D(m: MapboxMap): void {
+	try {
+		m.setConfigProperty('basemap', 'lightPreset', getTheme() === 'light' ? 'day' : 'night');
+	} catch {
+		// Fond sans import « basemap » : rien à changer.
+	}
+}
 
 // `light-v11` peint les noms de lieux en gris (49 à 71 % de clarté selon
 // l'importance du lieu) : sur un fond clair, une ville secondaire s'efface.

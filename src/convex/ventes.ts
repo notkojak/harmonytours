@@ -6,28 +6,19 @@ import {
 	type QueryCtx
 } from './_generated/server';
 import { v } from 'convex/values';
+import { paginationOptsValidator } from 'convex/server';
 import { canManageEmployes, canWriteCrm, getCurrentUser } from './permissions';
 import { canViewAllCrm, isUserInScope, visibleAgencyIds } from './access';
 import type { Doc, Id } from './_generated/dataModel';
 
 const produitValidator = v.object({
 	produit: v.string(),
-	// Taux effectif de la ligne (5,5 / 10 / 20, ou taux moyen pour une vente
-	// saisie en montants de TVA).
-	tva: v.number(),
+	// TVA optionnelle uniquement pour les lignes de ventes historiques.
+	tva: v.optional(v.number()),
 	montantHT: v.number()
 });
 
-// Répartition de la TVA saisie, un montant par taux : conservée pour l'affichage
-// et la modification, les totaux restant calculés depuis `produits`.
-const tvaDetailValidator = v.optional(
-	v.array(
-		v.object({
-			taux: v.number(),
-			montant: v.number()
-		})
-	)
-);
+const roundCents = (amount: number) => Math.round((amount + Number.EPSILON) * 100) / 100;
 
 // Mode de paiement d'une vente : comptant, ou financement (dossier FI).
 const paiementValidator = v.optional(v.union(v.literal('comptant'), v.literal('financement')));
@@ -119,9 +110,13 @@ async function binomePourVente(
 	if (demande && demande.length > 0) {
 		const choisis = [...new Set(demande)].slice(0, 2);
 		for (const id of choisis) {
-			if (!(await ctx.db.get(id))) throw new Error('Membre du binôme introuvable.');
+			const vendeur = await ctx.db.get(id);
+			if (!vendeur || vendeur.statut === 'viré') throw new Error('Vendeur introuvable ou inactif.');
+			if (contact.agencyId && vendeur.agencyId !== contact.agencyId) {
+				throw new Error('Les vendeurs doivent appartenir à l’agence du contact.');
+			}
 		}
-		const ids = choisis.includes(vendeurId) ? choisis : [vendeurId, ...choisis];
+		const ids = choisis.includes(vendeurId) ? [vendeurId, ...choisis.filter((id) => id !== vendeurId)] : [vendeurId, ...choisis];
 		return [...new Set(ids)].slice(0, 2);
 	}
 
@@ -153,14 +148,15 @@ function suiviDepuisDates(
 	return undefined;
 }
 
-type ProduitVente = { produit: string; tva: number; montantHT: number };
+type ProduitVente = { produit: string; tva?: number; montantHT: number };
 
 type NouvelleVente = {
 	contact: Doc<'contacts'>;
 	vendeurId: Id<'users'>;
 	vendeurName: string;
 	produits: ProduitVente[];
-	tvaDetail?: { taux: number; montant: number }[];
+	totalHT?: number;
+	totalTTC?: number;
 	date?: number;
 	statut?: 'en attente' | 'valide' | 'erreur' | 'annulée';
 	suivi?: 'métrée' | 'posée';
@@ -182,10 +178,30 @@ export async function insererVente(ctx: MutationCtx, args: NouvelleVente): Promi
 	const { contact } = args;
 	if (contact.deletedAt) throw new Error('Contact introuvable.');
 	if (args.produits.length === 0) throw new Error('Ajoute au moins un produit.');
+	if (
+		args.produits.some(
+			(p) =>
+				!p.produit.trim() ||
+				!Number.isFinite(p.montantHT) ||
+				p.montantHT < 0 ||
+				(p.tva !== undefined && (!Number.isFinite(p.tva) || p.tva < 0))
+		)
+	) {
+		throw new Error('Les produits et montants de la vente sont invalides.');
+	}
+	if (args.date !== undefined && (!Number.isFinite(args.date) || args.date <= 0)) {
+		throw new Error('Date de vente invalide.');
+	}
 
-	const totalHT = args.produits.reduce((sum, p) => sum + p.montantHT, 0);
-	const totalTVA = args.produits.reduce((sum, p) => sum + (p.montantHT * p.tva) / 100, 0);
-	const totalTTC = totalHT + totalTVA;
+	const totalHT = roundCents(args.totalHT ?? args.produits.reduce((sum, p) => sum + p.montantHT, 0));
+	const totalTTC = roundCents(
+		args.totalTTC ??
+			totalHT + args.produits.reduce((sum, p) => sum + (p.montantHT * (p.tva ?? 0)) / 100, 0)
+	);
+	if (!Number.isFinite(totalHT) || totalHT <= 0) throw new Error('Le total HT doit être supérieur à zéro.');
+	if (!Number.isFinite(totalTTC) || totalTTC < totalHT) {
+		throw new Error('Le total TTC doit être supérieur ou égal au total HT.');
+	}
 	const fiStatut =
 		args.paiement === 'financement'
 			? (args.fiStatut ?? (args.fiAccepte ? 'accepté' : 'en attente'))
@@ -201,10 +217,8 @@ export async function insererVente(ctx: MutationCtx, args: NouvelleVente): Promi
 		statut: args.statut ?? 'valide',
 		...(args.suivi ? { suivi: args.suivi } : {}),
 		date: args.date ?? Date.now(),
-		produits: args.produits,
-		...(args.tvaDetail ? { tvaDetail: args.tvaDetail } : {}),
+		produits: args.produits.map(({ produit, montantHT }) => ({ produit, montantHT })),
 		totalHT,
-		totalTVA,
 		totalTTC,
 		...(args.confortee !== undefined ? { confortee: args.confortee } : {}),
 		...(args.paiement ? { paiement: args.paiement } : {}),
@@ -226,6 +240,39 @@ export async function insererVente(ctx: MutationCtx, args: NouvelleVente): Promi
 	return venteId;
 }
 
+function produitDepuisTotaux(produit: string, totalHT: number, totalTTC: number): ProduitVente {
+	const ht = roundCents(totalHT);
+	const ttc = roundCents(totalTTC);
+	if (!produit.trim()) throw new Error('Choisis une famille de produit.');
+	if (!Number.isFinite(ht) || ht <= 0) throw new Error('Le total HT doit être supérieur à zéro.');
+	if (!Number.isFinite(ttc) || ttc < ht) {
+		throw new Error('Le total TTC doit être supérieur ou égal au total HT.');
+	}
+	return { produit: produit.trim(), montantHT: ht };
+}
+
+async function managerCanAccessContact(
+	ctx: QueryCtx,
+	user: Doc<'users'>,
+	contact: Doc<'contacts'> | null | undefined,
+	roleCheck: (user: Doc<'users'>) => boolean
+): Promise<boolean> {
+	if (!contact?.agencyId || !roleCheck(user)) return false;
+	const agencies = await visibleAgencyIds(ctx, user);
+	return agencies === null || agencies.has(contact.agencyId as Id<'agences'>);
+}
+
+async function canManageVenteInScope(
+	ctx: QueryCtx,
+	user: Doc<'users'>,
+	vente: Doc<'ventes'>,
+	contact: Doc<'contacts'> | null | undefined
+): Promise<boolean> {
+	if (vente.vendeurId === user._id || (vente.binomeIds ?? []).includes(user._id)) return true;
+	if (contact?.createdBy === user._id) return true;
+	return managerCanAccessContact(ctx, user, contact, canManageEmployes);
+}
+
 // Ajoute une vente à un contact : le contact devient un client.
 // Le vendeur est l'utilisateur connecté par défaut, ou le commercial choisi (vendeurId).
 // État du dossier de financement : en attente, accepté par l'organisme ou refusé.
@@ -238,8 +285,9 @@ const fiStatutValidator = v.union(
 export const addVente = mutation({
 	args: {
 		contactId: v.id('contacts'),
-		produits: v.array(produitValidator),
-		tvaDetail: tvaDetailValidator,
+		produit: v.string(),
+		totalHT: v.number(),
+		totalTTC: v.number(),
 		vendeurId: v.optional(v.id('users')),
 		// Binôme crédité de la vente (1 ou 2 personnes). Absent, le serveur fige
 		// le binôme courant du dossier.
@@ -258,13 +306,14 @@ export const addVente = mutation({
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
 		const contact = await ctx.db.get(args.contactId);
-		if (!contact) {
+		if (!contact || contact.deletedAt) {
 			throw new Error('Contact introuvable.');
 		}
 		// Le commercial saisit ses propres ventes ; les managers écrivent sur tout
 		// leur périmètre. Le contrôle de rôle seul bloquait tout le monde sauf les
 		// managers, qui devaient ressaisir les ventes à leur place.
-		if (!canWriteCrm(user) && !peutEcrireContact(user, contact)) {
+		const managerCanWrite = await managerCanAccessContact(ctx, user, contact, canWriteCrm);
+		if (!managerCanWrite && !peutEcrireContact(user, contact)) {
 			throw new Error('Non autorisé.');
 		}
 
@@ -272,9 +321,15 @@ export const addVente = mutation({
 		let vendeurName =
 			`${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email || 'Commercial';
 		if (args.vendeurId) {
+			if (args.vendeurId !== user._id && !managerCanWrite) {
+				throw new Error('Non autorisé à choisir un autre vendeur.');
+			}
 			const vendeur = await ctx.db.get(args.vendeurId);
-			if (!vendeur) {
+			if (!vendeur || vendeur.statut === 'viré') {
 				throw new Error('Vendeur introuvable.');
+			}
+			if (contact.agencyId && vendeur.agencyId !== contact.agencyId) {
+				throw new Error('Le vendeur doit appartenir à l’agence du contact.');
 			}
 			vendeurId = vendeur._id;
 			vendeurName =
@@ -287,8 +342,9 @@ export const addVente = mutation({
 			contact,
 			vendeurId,
 			vendeurName,
-			produits: args.produits,
-			tvaDetail: args.tvaDetail,
+			produits: [produitDepuisTotaux(args.produit, args.totalHT, args.totalTTC)],
+			totalHT: args.totalHT,
+			totalTTC: args.totalTTC,
 			date: args.date,
 			// Une vente est validée dès sa saisie : plus de statut « en attente ».
 			statut: 'valide',
@@ -320,15 +376,11 @@ export const updateStatut = mutation({
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
 		const vente = await ctx.db.get(args.venteId);
-		if (!vente) {
+		if (!vente || vente.deletedAt) {
 			throw new Error('Vente introuvable.');
 		}
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) {
 			throw new Error('Non autorisé.');
 		}
@@ -453,8 +505,12 @@ export const setErreur = mutation({
 			throw new Error('Non autorisé : réservé à l’administration.');
 		}
 		const vente = await ctx.db.get(args.venteId);
-		if (!vente) {
+		if (!vente || vente.deletedAt) {
 			throw new Error('Vente introuvable.');
+		}
+		const contact = await ctx.db.get(vente.contactId);
+		if (!(await managerCanAccessContact(ctx, user, contact, canManageEmployes))) {
+			throw new Error('Non autorisé pour cette agence.');
 		}
 		const managerName =
 			`${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email || 'Manager';
@@ -480,8 +536,12 @@ export const removeErreur = mutation({
 			throw new Error('Non autorisé : réservé à l’administration.');
 		}
 		const vente = await ctx.db.get(args.venteId);
-		if (!vente) {
+		if (!vente || vente.deletedAt) {
 			throw new Error('Vente introuvable.');
+		}
+		const contact = await ctx.db.get(vente.contactId);
+		if (!(await managerCanAccessContact(ctx, user, contact, canManageEmployes))) {
+			throw new Error('Non autorisé pour cette agence.');
 		}
 		await ctx.db.patch(args.venteId, {
 			statut: 'valide',
@@ -502,8 +562,12 @@ export const removeVente = mutation({
 			throw new Error('Non autorisé : réservé à l’administration.');
 		}
 		const vente = await ctx.db.get(args.venteId);
-		if (!vente) {
+		if (!vente || vente.deletedAt) {
 			throw new Error('Vente introuvable.');
+		}
+		const contact = await ctx.db.get(vente.contactId);
+		if (!(await managerCanAccessContact(ctx, user, contact, canManageEmployes))) {
+			throw new Error('Non autorisé pour cette agence.');
 		}
 		// Suppression douce : la vente sort des totaux mais reste auditable. Le
 		// contact redevient un simple contact seulement s'il n'a plus aucune vente
@@ -520,14 +584,15 @@ export const removeVente = mutation({
 	}
 });
 
-// Modifie une vente existante : produits (produit, TVA, montant HT) et
-// éventuellement le commercial accompagnateur. Les totaux sont recalculés.
+// Modifie une vente existante : famille de produit et totaux HT/TTC.
+// La ventilation de TVA n'est plus demandée ni recalculée.
 // Autorisé au vendeur, au créateur du contact ou aux managers.
 export const updateVente = mutation({
 	args: {
 		venteId: v.id('ventes'),
-		produits: v.array(produitValidator),
-		tvaDetail: tvaDetailValidator,
+		produit: v.string(),
+		totalHT: v.number(),
+		totalTTC: v.number(),
 		vendeurId: v.optional(v.id('users')),
 		// Binôme de la vente : le formulaire l'envoie tel quel. Absent, il n'est
 		// pas modifié (sauf changement de vendeur, où le nouveau vendeur prend la
@@ -544,31 +609,44 @@ export const updateVente = mutation({
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
 		const vente = await ctx.db.get(args.venteId);
-		if (!vente) {
+		if (!vente || vente.deletedAt) {
 			throw new Error('Vente introuvable.');
 		}
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) {
 			throw new Error('Non autorisé.');
 		}
-		if (args.produits.length === 0) {
-			throw new Error('Ajoute au moins un produit.');
+		const ligneCalculee = produitDepuisTotaux(args.produit, args.totalHT, args.totalTTC);
+		const totalHT = roundCents(args.totalHT);
+		const totalTTC = roundCents(args.totalTTC);
+		// Une ancienne vente peut avoir plusieurs lignes produit. Tant que la
+		// famille principale n'est pas changée, on conserve leurs libellés et répartit
+		// le nouveau HT au prorata, avec le dernier centime affecté à la dernière ligne.
+		const anciennesLignes = vente.produits ?? [];
+		const garderLignes =
+			anciennesLignes.length > 1 && anciennesLignes[0]?.produit === ligneCalculee.produit;
+		let produits = [ligneCalculee];
+		if (garderLignes) {
+			const ancienTotal = anciennesLignes.reduce((sum, p) => sum + p.montantHT, 0);
+			if (ancienTotal > 0) {
+				let restant = totalHT;
+				produits = anciennesLignes.map((p, index) => {
+					const montantHT =
+						index === anciennesLignes.length - 1
+							? restant
+							: roundCents((totalHT * p.montantHT) / ancienTotal);
+					restant = roundCents(restant - montantHT);
+					return { produit: p.produit, montantHT };
+				});
+			}
 		}
 
-		const totalHT = args.produits.reduce((sum, p) => sum + p.montantHT, 0);
-		const totalTVA = args.produits.reduce((sum, p) => sum + (p.montantHT * p.tva) / 100, 0);
-		const totalTTC = totalHT + totalTVA;
-
 		const patch: {
-			produits: typeof args.produits;
-			tvaDetail?: { taux: number; montant: number }[];
+			produits: ProduitVente[];
+			tvaDetail?: { taux: number; montant: number }[] | undefined;
+			totalTVA?: number | undefined;
 			totalHT: number;
-			totalTVA: number;
 			totalTTC: number;
 			vendeurId?: Id<'users'>;
 			vendeurName?: string;
@@ -579,14 +657,17 @@ export const updateVente = mutation({
 			fiStatut?: 'en attente' | 'accepté' | 'refusé' | undefined;
 			fiAccepte?: boolean | undefined;
 		} = {
-			produits: args.produits,
-			...(args.tvaDetail !== undefined ? { tvaDetail: args.tvaDetail } : {}),
+			produits,
+			tvaDetail: undefined,
+			totalTVA: undefined,
 			totalHT,
-			totalTVA,
 			totalTTC
 		};
 
-		if (args.date !== undefined) patch.date = args.date;
+		if (args.date !== undefined) {
+			if (!Number.isFinite(args.date) || args.date <= 0) throw new Error('Date de vente invalide.');
+			patch.date = args.date;
+		}
 		if (args.confortee !== undefined) patch.confortee = args.confortee;
 		if (args.paiement !== undefined) {
 			patch.paiement = args.paiement;
@@ -603,8 +684,11 @@ export const updateVente = mutation({
 		let vendeurId = vente.vendeurId;
 		if (args.vendeurId && args.vendeurId !== vente.vendeurId) {
 			const vendeur = await ctx.db.get(args.vendeurId);
-			if (!vendeur) {
+			if (!vendeur || vendeur.statut === 'viré') {
 				throw new Error('Vendeur introuvable.');
+			}
+			if (contact?.agencyId && vendeur.agencyId !== contact.agencyId) {
+				throw new Error('Le vendeur doit appartenir à l’agence du contact.');
 			}
 			vendeurId = vendeur._id;
 			patch.vendeurId = vendeur._id;
@@ -642,13 +726,32 @@ export const setConfortation = mutation({
 		const vente = await ctx.db.get(args.venteId);
 		if (!vente || vente.deletedAt) throw new Error('Vente introuvable.');
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) throw new Error('Non autorisé.');
 		await ctx.db.patch(args.venteId, { confortee: args.confortee });
+	}
+});
+
+// État du dossier de financement, modifiable directement depuis la fiche :
+// en attente, accepté ou refusé. Réservé aux ventes payées en financement.
+// Mêmes droits que la vente (vendeur, binôme, créateur du contact, manager).
+export const setFiStatut = mutation({
+	args: { venteId: v.id('ventes'), fiStatut: fiStatutValidator },
+	handler: async (ctx, args) => {
+		const user = await getCurrentUser(ctx);
+		const vente = await ctx.db.get(args.venteId);
+		if (!vente || vente.deletedAt) throw new Error('Vente introuvable.');
+		if (vente.paiement !== 'financement') {
+			throw new Error('Cette vente n’est pas financée.');
+		}
+		const contact = await ctx.db.get(vente.contactId);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
+		if (!allowed) throw new Error('Non autorisé.');
+		await ctx.db.patch(args.venteId, {
+			fiStatut: args.fiStatut,
+			// `fiAccepte` reste écrit pour les lectures historiques.
+			fiAccepte: args.fiStatut === 'accepté'
+		});
 	}
 });
 
@@ -669,11 +772,7 @@ export const setDatesVente = mutation({
 		const vente = await ctx.db.get(args.venteId);
 		if (!vente || vente.deletedAt) throw new Error('Vente introuvable.');
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) throw new Error('Non autorisé.');
 
 		const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -732,11 +831,7 @@ export const confirmerEtape = mutation({
 		const vente = await ctx.db.get(args.venteId);
 		if (!vente || vente.deletedAt) throw new Error('Vente introuvable.');
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) throw new Error('Non autorisé.');
 
 		const confirme = args.confirme !== false;
@@ -767,11 +862,7 @@ export const removeDatePose = mutation({
 			throw new Error('Vente introuvable.');
 		}
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) {
 			throw new Error('Non autorisé.');
 		}
@@ -798,11 +889,7 @@ export const removeDateMetrage = mutation({
 			throw new Error('Vente introuvable.');
 		}
 		const contact = await ctx.db.get(vente.contactId);
-		const allowed =
-			vente.vendeurId === user._id ||
-			(vente.binomeIds ?? []).includes(user._id) ||
-			(contact && contact.createdBy === user._id) ||
-			canManageEmployes(user);
+		const allowed = await canManageVenteInScope(ctx, user, vente, contact);
 		if (!allowed) {
 			throw new Error('Non autorisé.');
 		}
@@ -1149,5 +1236,30 @@ export const migrateBinomeVentes = internalMutation({
 		}
 
 		return { total: ventes.length, updated, dryRun: !!dryRun, details };
+	}
+});
+
+// Nettoyage par lots des champs TVA historiques. Les nouvelles
+// ventes ne stockent que les lignes produit HT et les totaux HT/TTC.
+export const clearLegacyTaxFields = internalMutation({
+	args: { paginationOpts: paginationOptsValidator },
+	handler: async (ctx, { paginationOpts }) => {
+		const page = await ctx.db.query('ventes').order('asc').paginate(paginationOpts);
+		let updated = 0;
+		for (const vente of page.page) {
+			const produits = vente.produits.map(({ produit, montantHT }) => ({ produit, montantHT }));
+			const hasLegacyTax =
+				vente.totalTVA !== undefined ||
+				(vente.tvaDetail?.length ?? 0) > 0 ||
+				vente.produits.some((p) => p.tva !== undefined);
+			if (!hasLegacyTax) continue;
+			await ctx.db.patch(vente._id, {
+				produits,
+				tvaDetail: undefined,
+				totalTVA: undefined
+			});
+			updated++;
+		}
+		return { updated, isDone: page.isDone, continueCursor: page.continueCursor };
 	}
 });

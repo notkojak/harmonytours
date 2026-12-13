@@ -136,9 +136,37 @@ export const direction = query({
 			usersByAgency.set(u.agencyId, list);
 		}
 
-		const rdvPrisAt = (c: Doc<'contacts'>): number => {
-			const last = c.rdvHistory?.[c.rdvHistory.length - 1];
-			return last?.at ?? c.dateContact ?? c._creationTime;
+		// Prises de RDV d'un contact : chaque entrée de l'historique est un RDV
+		// pris (les archives de rappel sont ignorées). Un contact peut en avoir
+		// plusieurs : les anciens restent comptés.
+		const rdvPrisesDe = (c: Doc<'contacts'>) => {
+			const fu = c.followUp;
+			const courant = fu?.type === 'rdv';
+			const entries = (c.rdvHistory ?? []).filter(
+				(e) => typeof e === 'number' || e.type !== 'rappel'
+			);
+			if (entries.length === 0) {
+				// Historique absent : repli sur la date du contact, comme avant, pour
+				// ne pas changer les chiffres des fiches anciennes.
+				return [
+					{
+						at: c.dateContact ?? c._creationTime,
+						motif: courant ? fu?.motif : undefined,
+						status: courant ? fu?.status : undefined,
+						date: courant ? fu?.date : undefined
+					}
+				];
+			}
+			return entries.map((e, i) => {
+				const obj = typeof e === 'object' ? e : undefined;
+				const estCourant = courant && i === entries.length - 1;
+				return {
+					at: obj?.at ?? c.dateContact ?? c._creationTime,
+					motif: estCourant ? fu?.motif : obj?.motif,
+					status: estCourant ? fu?.status : obj?.status,
+					date: estCourant ? fu?.date : obj?.date
+				};
+			});
 		};
 
 		const contactIdsOfAgency = new Map<string, Set<string>>();
@@ -186,17 +214,17 @@ export const direction = query({
 			for (const c of agencyContacts) {
 				const d = c.dateContact ?? c._creationTime;
 				if (d >= start && d < end) contactsCrees++;
-				const taken = rdvPrisAt(c);
-				if (taken >= start && taken < end) rdvPris++;
-				const fu = c.followUp;
-				if (
-					fu?.type === 'rdv' &&
-					fu.motif !== 'confortation' &&
-					(fu.status === 'vendu' || fu.status === 'déballé') &&
-					fu.date >= isoDay(start) &&
-					fu.date < isoDay(end)
-				) {
-					rdvTraites++;
+				for (const prise of rdvPrisesDe(c)) {
+					if (prise.at >= start && prise.at < end) rdvPris++;
+					if (
+						prise.motif !== 'confortation' &&
+						(prise.status === 'vendu' || prise.status === 'déballé') &&
+						!!prise.date &&
+						prise.date >= isoDay(start) &&
+						prise.date < isoDay(end)
+					) {
+						rdvTraites++;
+					}
 				}
 			}
 
@@ -261,8 +289,9 @@ export const direction = query({
 				for (const c of mine) {
 					const d = c.dateContact ?? c._creationTime;
 					if (d >= start && d < end) contactsCrees++;
-					const taken = rdvPrisAt(c);
-					if (taken >= start && taken < end) rdvPris++;
+					for (const prise of rdvPrisesDe(c)) {
+						if (prise.at >= start && prise.at < end) rdvPris++;
+					}
 				}
 				let ca = 0;
 				let nbVentes = 0;

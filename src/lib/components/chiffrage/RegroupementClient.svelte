@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import {
+		CalendarDays,
 		ChevronRight,
 		LockOpen,
 		MapPin,
@@ -20,6 +21,7 @@
 		distanceTexte,
 		jourDe,
 		moisAnneeDe,
+		moisParDefaut,
 		POINTS_A_VALIDER,
 		RAYON_ZONE,
 		sauverVisuel,
@@ -38,8 +40,8 @@
 	//   3 · la carte qui s'anime — sa maison, le rond de la zone, et les chantiers
 	//       programmés du quartier qui s'allument un à un.
 	// Rien de la mécanique interne n'apparaît ici : ni objection, ni thème, ni
-	// seuil. Quand le regroupement est complet, le responsable des poses est
-	// appelé et son code ouvre la place, avec le taux de remise qu'il dicte.
+	// seuil. Une place reste toujours libre pour le client ; le gestionnaire de
+	// planning l'ouvre avec son code, et le taux de remise qu'il dicte.
 	let {
 		open = $bindable(false),
 		centre = [0.6886, 47.3941] as [number, number],
@@ -134,6 +136,8 @@
 	let maison = $state<[number, number] | null>(null);
 	/** commune du client : on ne montre jamais de pose chez lui */
 	let communeClient = $state('');
+	/** mois choisi pour le prochain regroupement (1 à 12) */
+	let mois = $state(moisParDefaut());
 
 	async function localiser() {
 		if (adresseSaisie.trim().length < 5 || localisation) return;
@@ -211,27 +215,30 @@
 	let programmes = $state<ChantierProgramme[]>([]);
 
 	function preparerChantiers() {
-		const memorise = chargerVisuel(adresse, famille);
+		const memorise = chargerVisuel(adresse, famille, mois);
 		if (memorise) {
 			programmes = memorise.chantiers;
 			if (!maison && memorise.maison) maison = memorise.maison;
 			if (!communeClient) communeClient = memorise.commune;
 			return;
 		}
-		programmes = chantiersProgrammes(maison ?? centre, communeClient, famille);
+		programmes = chantiersProgrammes(maison ?? centre, communeClient, famille, mois);
 		sauverVisuel({
 			adresse,
 			famille,
 			chantiers: programmes,
 			maison: maison ?? null,
-			commune: communeClient
+			commune: communeClient,
+			mois
 		});
 	}
 	const allumes = $derived(programmes.slice(0, visibles));
 	const enCours = $derived(visibles < programmes.length);
-	// Une place ouverte par le responsable s'ajoute au compteur du regroupement.
-	const placesTotal = $derived(programmes.length + (debloque ? 1 : 0));
+	// Deux places restent libres pour le client : le gestionnaire de planning en
+	// ouvre une, et elle s'ajoute alors aux places prises.
+	const placesTotal = $derived(programmes.length + 2);
 	const placesPrises = $derived(allumes.length + (debloque ? 1 : 0));
+	const placesLibres = $derived(placesTotal - placesPrises);
 	const premierJour = $derived(allumes.length ? Math.min(...allumes.map((c) => c.pose)) : 0);
 	const plusProche = $derived(allumes.length ? allumes[0].distance : 0);
 
@@ -304,6 +311,7 @@
 			points = {};
 			localisation = false;
 			adresseRatee = false;
+			mois = moisParDefaut();
 			secoue = 0;
 			codeOuvert = false;
 			photoOuverte = false;
@@ -319,6 +327,7 @@
 				adresseSaisie = memo.adresse;
 				maison = memo.maison ?? centre;
 				communeClient = memo.commune;
+				mois = memo.mois;
 				programmes = memo.chantiers;
 				phase = 3;
 				// On compte sur la valeur mémorisée, pas sur `programmes` : relire un
@@ -342,6 +351,9 @@
 	});
 
 	onDestroy(stopper);
+
+	// Douze choix numérotés, présentés sans dire qu'ils désignent un mois.
+	const CHOIX = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 	const ETAPES = [
 		{ n: 1, nom: 'Vos conditions' },
@@ -605,6 +617,25 @@
 							<p class="mt-1 truncate text-[11.5px] text-ink-soft">{adresse}</p>
 						</div>
 					{/if}
+
+					<!-- Douze choix numérotés : ils règlent le mois affiché, sans le nommer. -->
+					<div class="animate-in rounded-2xl bg-card2 px-3.5 py-3 fade-in slide-in-from-bottom-2">
+						<div class="grid grid-cols-6 gap-1.5">
+							{#each CHOIX as n (n)}
+								<button
+									type="button"
+									onclick={() => (mois = n)}
+									aria-pressed={mois === n}
+									class="grid h-8 place-items-center rounded-lg text-[12.5px] font-bold tabular-nums transition-colors {mois ===
+									n
+										? 'bg-brand text-white shadow-sm'
+										: 'bg-card text-ink-soft hover:bg-glass-3'}"
+								>
+									{n}
+								</button>
+							{/each}
+						</div>
+					</div>
 				</div>
 			{:else}
 				<!-- ------------------------------------------------- LE REGROUPEMENT -->
@@ -612,7 +643,7 @@
 					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
 						<div class="animate-in rounded-2xl bg-card2 px-3 py-2.5 zoom-in-95 fade-in">
 							<p class="text-[10px] font-bold tracking-wider text-ink-mute uppercase">
-								Chantiers programmés
+								Places du regroupement
 							</p>
 							<p class="mt-0.5 text-[22px] leading-none font-extrabold text-ink tabular-nums">
 								{placesPrises}
@@ -680,14 +711,10 @@
 							</span>
 						</div>
 						<div
-							class="mt-2 h-2 overflow-hidden rounded-full bg-glass-3 ring-1 ring-inset {enCours
-								? 'ring-transparent'
-								: 'ring-destructive/25'}"
+							class="mt-2 h-2 overflow-hidden rounded-full bg-glass-3 ring-1 ring-transparent ring-inset"
 						>
 							<div
-								class="h-full rounded-full transition-all duration-500 {enCours
-									? 'bg-brand'
-									: 'bg-destructive'}"
+								class="h-full rounded-full bg-brand transition-all duration-500"
 								style="width:{placesTotal ? (placesPrises / placesTotal) * 100 : 0}%"
 							></div>
 						</div>
@@ -728,8 +755,8 @@
 								</div>
 							{/each}
 							{#if debloque}
-								<!-- La place ouverte par le responsable : la pose du client rejoint
-								     le regroupement, juste après les chantiers déjà programmés. -->
+								<!-- La place ouverte par le gestionnaire de planning : la pose du client
+								     rejoint le regroupement, juste après les chantiers programmés. -->
 								<div
 									class="flex animate-in items-center gap-2.5 rounded-2xl bg-brand/10 px-2.5 py-2 fade-in slide-in-from-bottom-2"
 								>
@@ -753,11 +780,32 @@
 									</span>
 								</div>
 							{/if}
+							<!-- Les places encore libres du regroupement, en pointillés. -->
+							{#each [0, 1].slice(0, debloque ? 1 : 2) as k (k)}
+								<div
+									data-slot={k}
+									class="flex items-center gap-2.5 rounded-2xl border border-dashed border-line bg-card/40 px-2.5 py-2"
+								>
+									<span
+										class="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-line text-[14px] leading-none font-bold text-ink-mute"
+									>
+										+
+									</span>
+									<span class="min-w-0 flex-1">
+										<span class="block text-[12px] font-semibold text-ink-soft">
+											Place disponible
+										</span>
+										<span class="block text-[10.5px] text-ink-mute">
+											À réserver avec le gestionnaire de planning
+										</span>
+									</span>
+								</div>
+							{/each}
 						</div>
 					</div>
 
 					<!-- Conclusion : le temps fort, une fois la carte remplie. Le constat
-					     doit sauter aux yeux : bandeau rouge plein, titre en capitales. -->
+					     doit sauter aux yeux : bandeau plein, titre en capitales. -->
 					{#if !enCours}
 						<div class="space-y-2.5">
 							{#if debloque}
@@ -772,17 +820,14 @@
 										</span>
 										<div class="min-w-0">
 											<p class="text-[14px] leading-tight font-black tracking-[0.04em] uppercase">
-												Place débloquée
+												Place réservée dans le planning de pose
 											</p>
 											<p class="text-[11px] font-semibold text-white/85">
 												Votre pose rejoint le regroupement
 											</p>
 										</div>
-										<p class="ml-auto text-[26px] leading-none font-black tabular-nums">
-											−{tauxApplique} %
-										</p>
 									</div>
-									<div class="space-y-1.5 bg-brand/8 px-4 py-3">
+									<div class="space-y-1.5 bg-card px-4 py-3">
 										<div class="flex items-center justify-between text-[12px] text-ink-soft">
 											<span>Prix du devis</span>
 											<span class="tabular-nums line-through">{euro0.format(totalTTC)}</span>
@@ -800,31 +845,34 @@
 											</span>
 										</div>
 										<p class="text-[10.5px] leading-snug text-ink-mute">
-											Remise ouverte par le responsable des poses, appliquée au devis.
+											Remise ouverte par le gestionnaire de planning, appliquée au devis.
 										</p>
 									</div>
 								</div>
 							{:else}
 								<div
-									class="animate-in overflow-hidden rounded-2xl shadow-lg shadow-destructive/10 fade-in slide-in-from-bottom-2"
+									class="animate-in overflow-hidden rounded-2xl shadow-lg shadow-brand/10 fade-in slide-in-from-bottom-2"
 								>
-									<div class="flex items-center gap-2.5 bg-destructive px-4 py-3 text-white">
+									<div class="flex items-center gap-2.5 bg-brand px-4 py-3 text-white">
 										<span class="grid size-7 shrink-0 place-items-center rounded-full bg-white/20">
-											<TriangleAlert class="size-4" strokeWidth={2.8} />
+											<CalendarDays class="size-4" strokeWidth={2.6} />
 										</span>
 										<div class="min-w-0">
 											<p class="text-[14px] leading-tight font-black tracking-[0.04em] uppercase">
-												Plus de place
+												{placesLibres} place{placesLibres > 1 ? 's' : ''} disponible{placesLibres >
+												1
+													? 's'
+													: ''}
 											</p>
 											<p class="text-[11px] font-semibold text-white/85">
 												{placesPrises}/{placesTotal} sur le prochain regroupement
 											</p>
 										</div>
 									</div>
-									<div class="bg-destructive/8 px-4 py-3">
-										<p class="text-[12.5px] leading-snug font-semibold {TEXTE_ALERTE}">
-											Les {programmes.length} places du prochain regroupement sont déjà prises : votre
-											demande ne peut pas être acceptée.
+									<div class="bg-card px-4 py-3">
+										<p class="text-[12.5px] leading-snug font-semibold text-ink">
+											Il reste {placesLibres} place{placesLibres > 1 ? 's' : ''} sur ce regroupement.
+											Contactez le gestionnaire de planning pour les réserver.
 										</p>
 									</div>
 								</div>
@@ -864,10 +912,9 @@
 											<div class={secousseCode > 0 ? 'secouer mt-2 flex gap-2' : 'mt-2 flex gap-2'}>
 												<input
 													type="text"
-													inputmode="numeric"
 													bind:value={codeSaisi}
 													onkeydown={(e) => e.key === 'Enter' && validerLeCode()}
-													placeholder="Code du responsable"
+													placeholder="Code du gestionnaire"
 													class="min-w-0 flex-1 rounded-xl border-0 bg-card px-3 py-2 text-[13px] font-bold tracking-[0.2em] text-ink uppercase shadow-none transition-[box-shadow] outline-none placeholder:font-normal placeholder:tracking-normal placeholder:normal-case focus:ring-2 focus:ring-ink/10"
 												/>
 												<Button
@@ -913,7 +960,7 @@
 						onclick={ouvrirLaCarte}
 					>
 						{#if maison}
-							Voir les chantiers de mon quartier
+							Voir si un regroupement est disponible
 							<ChevronRight class="size-4" strokeWidth={2.4} />
 						{:else}
 							Localisez d’abord votre maison

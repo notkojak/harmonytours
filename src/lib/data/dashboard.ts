@@ -29,7 +29,7 @@ export const navSections = [
 		label: 'Formation',
 		items: [
 			{ label: 'Progression', icon: 'sprout', href: '/progression' },
-			{ label: 'Books', icon: 'library', href: '/books' }
+			{ label: 'Trame', icon: 'library', href: '/books' }
 		]
 	},
 	{
@@ -173,7 +173,7 @@ export const pageEmojis: Record<string, string> = {
 	'/contacts': '🤝',
 	'/chiffrage': '🧮',
 	'/progression': '🌱',
-	'/books': '📚',
+	'/books': '🚪',
 	'/administration': '⚙️',
 	'/direction': '🧭'
 };

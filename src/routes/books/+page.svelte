@@ -1,1573 +1,778 @@
 <script lang="ts">
 	import { pageEmojis } from '$lib/data/dashboard';
-	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card/index.js';
 
-	// Page « Books » : synthèse des 16 modules du book de formation commercial
-	// Bravaux 2026. Le Module 8 (TAP) contient la trame complète à
-	// réciter sur le terrain.
+	// Page /books : la trame de prospection terrain Bravaux, avec les points de
+	// qualification et les points de découverte en onglets séparés.
 
-	type LineType = 'V' | 'C' | 'Q' | 'R';
-	type Line = { type: LineType; text: string };
-	type Phase = {
-		n: number;
-		name: string;
-		objectif: string;
-		duration: string;
-		lines: Line[];
-	};
-
-	type Tone = 'amber' | 'red' | 'emerald' | 'violet' | 'line';
-	type ListItem = string | { q: string; detail?: string };
 	type Block =
-		| { kind: 'p'; text: string }
-		| { kind: 'callout'; text: string; tone?: Tone }
-		| { kind: 'list'; title?: string; items: ListItem[]; numbered?: boolean; check?: boolean }
-		| { kind: 'table'; title?: string; headers: string[]; rows: string[][] }
-		| { kind: 'script'; lines: Line[] }
-		| { kind: 'steps'; title?: string; items: { n: string; label: string; detail?: string }[] }
-		| { kind: 'phases'; phases: Phase[] };
+		| { kind: 'variants'; tag: 'GMS' | 'Porte-à-porte'; items: string[] }
+		| {
+				kind: 'lines';
+				tag?: 'GMS' | 'Porte-à-porte';
+				lines: { who: 'vendeur' | 'client' | 'note'; text: string }[];
+		  }
+		| {
+				kind: 'pairs';
+				title?: string;
+				pairs: { react: string; reply: string; tag?: 'GMS' | 'Porte-à-porte' }[];
+		  }
+		| { kind: 'args'; items: { label: string; text: string }[] }
+		| { kind: 'note'; text: string; tag?: 'GMS' | 'Porte-à-porte' };
 
-	type ModuleDef = { icon: string; title: string; subtitle: string; blocks: Block[] };
+	type Step = { code: string; name: string; goal: string; blocks: Block[] };
 
-	const materiel = [{ label: '📄 Flyer Bravaux' }, { label: '🪪 Badge nominatif' }];
-
-	const phases: Phase[] = [
+	const steps: Step[] = [
 		{
-			n: 1,
-			name: 'AMBIANCE',
-			objectif: 'Briser la glace, créer la confiance',
-			duration: '30s → 2 min',
-			lines: [
+			code: '00',
+			name: 'Attitude, posture et espace',
+			goal: 'Se placer et occuper l’espace sans oppresser la personne.',
+			blocks: [
 				{
-					type: 'V',
-					text: 'Bonjour Madame/Monsieur, il est sympa votre jardin, c’est vous qui l’entretenez ?'
+					kind: 'variants',
+					tag: 'GMS',
+					items: [
+						'Se tenir à 1 mètre de distance devant le stand. Ne jamais rester figé derrière la table.',
+						'Prendre le volume de l’espace, se balader dans l’allée et rester en mouvement pour capter naturellement le regard.',
+						'Faire des gestes de main ouverts et tendre le bras avec le flyer en allant vers les gens, pour prendre le dessus dans l’échange.'
+					]
 				},
 				{
-					type: 'V',
-					text: 'Je vois que vous avez déjà des panneaux sur le toit, vous êtes content de votre installation ?'
-				},
-				{ type: 'V', text: 'C’est une belle façade, vous venez de faire des travaux ?' },
-				{
-					type: 'R',
-					text: 'La règle d’or : parlez de LUI, pas de vous. Ces 30 secondes déterminent la suite de l’échange.'
-				},
-				{
-					type: 'C',
-					text: 'Conseil débutant : prenez 5 secondes avant de sonner pour repérer un élément visuel à commenter — c’est du temps investi.'
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'À la porte : se placer à 1,50 m à 2 m. Jamais collé à la porte, pour ne pas oppresser l’habitant.',
+						'Retour au portail, position de trois-quarts : se placer de profil vers la route, jamais complètement de dos, pour garder la porte dans le champ de vision tout en restant détaché.',
+						'Retour au portail, occupation naturelle : regarder son téléphone ou simuler un appel.'
+					]
 				}
 			]
 		},
 		{
-			n: 2,
-			name: 'PRÉSENTATION',
-			objectif: 'Vous positionner légitimement dans le quartier',
-			duration: '1 → 2 min',
-			lines: [
+			code: '01',
+			name: 'Ambiance',
+			goal: 'Briser la glace et créer le contact.',
+			blocks: [
 				{
-					type: 'V',
-					text: 'Je me permets de vous déranger car nous intervenons actuellement dans votre rue chez [NOM/N°] pour [audit énergétique / étude / installation...], et je voulais savoir si vous avez bien reçu la documentation que nous avons distribuée aux propriétaires du secteur cette semaine ?'
-				},
-				{ type: 'C', text: 'Non, je ne l’ai pas reçue.' },
-				{
-					type: 'V',
-					text: 'C’est bizarre, vous n’êtes pas le premier à me le dire ! Vous êtes bien propriétaire ici ?'
-				},
-				{ type: 'C', text: 'Oui.' },
-				{
-					type: 'V',
-					text: 'C’est dommage, le facteur se permet de vous oublier ! (ton de l’humour) Cela fait longtemps que vous êtes dans le quartier ?'
+					kind: 'variants',
+					tag: 'GMS',
+					items: [
+						'« Vous inquiétez pas, je monte pas dans le caddie ! »',
+						'« Vous allez tellement vite que vous allez vous faire flasher ! »',
+						'« Vous avez tout acheté pour l’apéro, mais vous m’avez même pas encore invité ! »',
+						'« Je vous vois tous les jours, mais vous vous arrêtez jamais ! »',
+						'« Je suis sûr que vous mourez d’envie de prendre la documentation. »',
+						'« Elles sont gratuites aujourd’hui, profitez-en ! »',
+						'« Il y a même plus de place dans le caddie pour que je monte avec vous ! »'
+					]
 				},
 				{
-					type: 'C',
-					text: 'Conseil débutant : vous n’avez pas de client dans la rue ? Dites « dans votre secteur » — c’est vrai et suffisant.'
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'A. « Il est super votre jardin ! Je recherche des idées parce que je viens d’acheter une maison. »',
+						'B. « Je vois que vous avez mis du photovoltaïque, vous en êtes satisfait ? Ça fait combien de temps ? »',
+						'C. « Elle est vraiment propre votre façade / toiture, vous l’avez fait refaire récemment ? »',
+						'D. « C’est calme et agréable par ici, vous habitez dans le quartier depuis longtemps ? »'
+					]
+				},
+				{
+					kind: 'note',
+					tag: 'Porte-à-porte',
+					text: 'Le faux départ : amorcer un demi-tour et dire dès que la porte s’ouvre : « Ah bah j’allais partir ! »'
 				}
 			]
 		},
 		{
-			n: 3,
-			name: 'DÉCOUVERTE',
-			objectif: 'Comprendre la situation du prospect et identifier un projet',
-			duration: '3 → 5 min',
-			lines: [
+			code: '02',
+			name: 'Présentation et prise de contact',
+			goal: 'Se légitimer dans le quartier et enchaîner sur la question.',
+			blocks: [
 				{
-					type: 'R',
-					text: 'Ce n’est pas un interrogatoire — intégrez les questions dans la conversation naturellement.'
+					kind: 'variants',
+					tag: 'GMS',
+					items: [
+						'A. « Bonjour monsieur, tenez une petite documentation, on sait jamais. »',
+						'B. « Tenez monsieur, une petite documentation. »',
+						'C. « On vous l’a pas donné ça en caisse ? Tenez. »',
+						'D. « Bonjour, j’ai une question rapide pour vous. »',
+						'E. « Bonjour, une petite question rapide ! »',
+						'F. « Bonjour, vous connaissez Bravaux ? »'
+					]
 				},
 				{
-					type: 'V',
-					text: 'Comme vous ne l’avez pas reçu, ce que je vais faire c’est vous la remettre en main propre. Et dans cette documentation il y avait une question, que nous posons à tous les propriétaires, je vais vous la poser comme ça, ce sera fait : Ni aujourd’hui ni demain, mais à l’avenir — si vous étiez amené à améliorer quelque chose chez vous, par quoi est-ce que vous commenceriez ?'
-				},
-				{ type: 'C', text: 'Si blocage (« rien pour l’instant ») — Reformulation :' },
-				{
-					type: 'V',
-					text: 'Je me doute bien que vous ne vous êtes pas levé ce matin en vous disant « je refais tout ! » (sourire) — mais ni aujourd’hui ni demain, à l’avenir, dans 1 an, 2 ans ou plus même, si vous aviez quelque chose à améliorer chez vous, par quoi est-ce que vous commenceriez ? Si vous aviez une baguette magique, qu’est-ce que vous changeriez ?'
-				},
-				{ type: 'C', text: 'Plutôt l’isolation, mais ce n’est pas pour tout de suite.' },
-				{
-					type: 'V',
-					text: 'D’accord, cela fait longtemps que vous y pensez ? Qu’est-ce qui vous fait penser à refaire votre isolation ? Pour quand souhaiteriez-vous réaliser ce projet ?'
-				},
-				{ type: 'C', text: 'L’année prochaine.' },
-				{ type: 'V', text: 'Plutôt avant ou après l’hiver ? (Alternative)' },
-				{
-					type: 'Q',
-					text: 'Mode de chauffage + coût : « Vous êtes chauffé comment — gaz, fioul, électrique ? Vous devez payer dans les combien par an ? »'
-				},
-				{
-					type: 'Q',
-					text: 'État toiture / isolation : « Vous avez déjà fait quelque chose sur la toiture ou l’isolation ? »'
+					kind: 'lines',
+					tag: 'Porte-à-porte',
+					lines: [
+						{
+							who: 'vendeur',
+							text: 'Bonjour monsieur, vous allez peut-être pouvoir me renseigner : j’ai réalisé une installation sur la commune de [X] et je voulais savoir si vous avez bien reçu la documentation que j’ai fait parvenir pour l’occasion, qui a été distribuée il y a une dizaine de jours ? Car je n’ai eu aucun retour du prestataire sur la distribution.'
+						},
+						{ who: 'client', text: 'Non, je n’ai pas reçu, c’était quoi exactement ?' },
+						{
+							who: 'vendeur',
+							text: 'C’était un catalogue d’informations avec un coupon-réponse et en général on a toujours des retours, mais là on n’a eu aucun retour. Donc on se demande si ça a bien été distribué : le patron nous a demandé d’aller vérifier sur place car ce n’est pas normal — le prestataire, on ne va pas le payer si ça n’a pas été distribué, et en attendant on doit se taper toute la rue pour vérifier !'
+						},
+						{
+							who: 'vendeur',
+							text: 'Bah écoutez, ce que je vais faire, c’est que je vais au moins vous laisser cette documentation en main propre. Et on posait une petite question…'
+						}
+					]
 				},
 				{
-					type: 'Q',
-					text: 'Imposable ? : « Vous savez que vous pouvez bénéficier d’aides de l’État selon votre projet ? Vous êtes imposable ? »'
-				},
-				{ type: 'Q', text: 'Décisionnaires : « Vous êtes avec Madame/Monsieur ? »' }
-			]
-		},
-		{
-			n: 4,
-			name: 'PRISE D’ADRESSE',
-			objectif: 'Créer un premier lien concret — pas encore un RDV',
-			duration: '—',
-			lines: [
-				{
-					type: 'R',
-					text: 'C’est UNE PRISE D’ADRESSE — pas encore un RDV. Ne donnez pas encore le catalogue : il sert de prétexte pour revenir.'
-				},
-				{
-					type: 'V',
-					text: 'Vous savez quoi — comme vous avez été sympa avec moi et que vous avez pris le temps de me répondre, ce que je vais faire c’est vous envoyer un catalogue dans lequel vous aurez toutes les informations qui concernent votre projet. C’est totalement gratuit, et le jour où vous serez prêt à aller plus loin dans votre projet vous penserez peut-être à nous pour vous accompagner ! Donc vous êtes bien au [N° + Rue] ?'
-				},
-				{
-					type: 'C',
-					text: 'Conseil débutant : à cette étape, vous ne notez QUE l’adresse. Pas de numéro de téléphone — il viendra en Phase 6.'
+					kind: 'pairs',
+					title: 'Cas fréquents et rebonds immédiats',
+					pairs: [
+						{
+							react: 'Non, ça ne m’intéresse pas',
+							reply: '« On pose juste une question rapide. »'
+						},
+						{
+							react: 'J’ai déjà tout fait à la maison',
+							reply:
+								'« Tant mieux, c’est génial si vous avez déjà fait le nécessaire et que vous m’avez pas attendu. On pose justement une question par rapport à ça. »'
+						},
+						{
+							react: 'Justement, je suis en plein dedans / j’y réfléchis',
+							reply:
+								'« Ah bah ça tombe super bien alors ! Justement, on pose une petite question par rapport à ça, vous êtes sur quel type de projet en ce moment ? »'
+						},
+						{
+							react: 'Je suis locataire',
+							reply:
+								'« D’accord, merci de me le préciser ! Du coup ça concerne uniquement les propriétaires pour les travaux de la maison, mais si vous avez des proches propriétaires dans le coin, n’hésitez pas. Sinon je vous souhaite de bonnes courses ! [GMS] »',
+							tag: 'GMS'
+						}
+					]
 				}
 			]
 		},
 		{
-			n: 5,
-			name: 'NOTION DE PRIX',
-			objectif: 'Ouvrir le sujet budget, sans le traiter directement',
-			duration: '—',
-			lines: [
+			code: '03',
+			name: 'Découverte',
+			goal: 'Faire parler le client de son projet, sans interrogatoire.',
+			blocks: [
 				{
-					type: 'V',
-					text: 'Ah ! Par contre, une question me brûle les lèvres. J’imagine que pour vous, comme pour tout le monde d’ailleurs, la notion de prix est importante ?'
-				},
-				{ type: 'C', text: 'Oui bien sûr.' },
-				{ type: 'V', text: 'Je vous comprends, c’est le nerf de la guerre.' }
-			]
-		},
-		{
-			n: 6,
-			name: 'PRISE DE RDV',
-			objectif: 'Obtenir le RDV avec TOUS les décisionnaires. Phase clé !',
-			duration: 'Phase clé',
-			lines: [
-				{
-					type: 'V',
-					text: 'L’avantage avec Bravaux, c’est qu’on est spécialisé en rénovation énergétique et qu’on fait du sur-mesure adapté à votre maison, vos besoins et votre budget réel. L’inconvénient, c’est que les prix ne figurent pas dans le catalogue... chaque maison est différente. Ce serait une encyclopédie et ça ne passerait pas dans la BAL ! Donc ce que je vais faire : quand je repasserai voir mon client dans votre rue, je fais un crochet pour vous remettre le catalogue en main propre et vous donner une notion de prix. Par contre, j’ai été bien élevé, je ne passerai pas à l’improviste ! Pour vous joindre, c’est plus facile au 06 / 07 / 02 ?'
+					kind: 'lines',
+					lines: [
+						{
+							who: 'vendeur',
+							text: 'Ni aujourd’hui ni demain, évidemment. [blanc] Mais à l’avenir [blanc] si vous étiez amené à faire quelque chose de plus à la maison, vous commenceriez plutôt par quoi ?'
+						},
+						{
+							who: 'vendeur',
+							text: 'Bon, je me doute bien que vous ne vous êtes pas réveillé ce matin avec des projets, mais dans l’idée, si vous aviez une baguette magique, sans parler forcément de notion de prix, ce serait plutôt quoi ? Réduire les factures ou améliorer votre confort ? Plutôt menuiserie, plutôt énergies nouvelles ?'
+						}
+					]
 				},
 				{
-					type: 'R',
-					text: 'Après le numéro : refaire une mini-ambiance (compliment, conversation légère), PUIS enchaîner sur le RDV.'
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'A. « Justement, on pose une petite question par rapport à ça. Bon, ça va pas forcément vous intéresser, mais on sait jamais. »',
+						'B. « On pose une question par rapport à ça, ça va certainement pas vous intéresser, mais on sait jamais. »',
+						'Puis : « Vous êtes chauffé comment à la maison ? »',
+						'« On est spécialisé dans tout ce qui va être énergies nouvelles et réduction de facture. Donc par exemple la climatisation, c’est ce qui a été le plus en vogue cette année. »'
+					]
 				},
 				{
-					type: 'V',
-					text: 'Je repasse dans votre secteur en Début/Milieu/Fin de semaine, pour vous voir avec Mme c’est plus facile en début, milieu ou fin de semaine ? Plutôt le matin ou l’après-midi ? 15h ou 18h ? Pour le café ou pour l’apéro ?'
+					kind: 'args',
+					items: [
+						{
+							label: 'Le photovoltaïque / l’électricité',
+							text: '« D’accord, parce qu’actuellement vous êtes totalement à l’électrique, le but ce serait de passer à l’autoconsommation. Quand on fait du photovoltaïque, l’intérêt c’est de faire un transfert de charge, c’est-à-dire prendre ce que vous payez déjà chez votre fournisseur d’énergie et le transformer en mensualité qui vous finance votre projet, des fois même moins cher que ce que vous payez déjà actuellement en facture. »'
+						},
+						{
+							label: 'La climatisation Air/Air',
+							text: '« D’accord, vous êtes chauffé comment actuellement ? L’avantage d’une climatisation réversible Air/Air, c’est que vous gagnez un vrai confort été comme hiver tout en divisant votre consommation de chauffage par trois par rapport à des radiateurs électriques classiques. »'
+						},
+						{
+							label: 'La pompe à chaleur Air/Eau',
+							text: '« D’accord, vous êtes au fioul, au gaz ou vous avez déjà un circuit de radiateurs à eau ? L’intérêt de la pompe à chaleur Air/Eau, c’est qu’elle se raccorde directement sur votre installation existante sans gros œuvre, en puisant 70 % d’énergie gratuite dans l’air extérieur pour alléger fortement vos factures. »'
+						},
+						{
+							label: 'Le ballon thermodynamique',
+							text: '« D’accord, vous avez un ballon électrique classique qui a déjà quelques années ? Le ballon thermodynamique fonctionne comme une petite pompe à chaleur dédiée à l’eau chaude : il divise votre consommation électrique d’eau chaude par trois, c’est l’un des équipements les plus rapides à rentabiliser. »'
+						},
+						{
+							label: 'Les menuiseries / volets / porte',
+							text: '« D’accord, vous avez encore d’anciennes menuiseries ou c’est pour gagner en isolation et en sécurité ? Souvent, rien qu’en supprimant les déperditions sur les ouvertures, vous ressentez tout de suite la différence sur le confort thermique et phonique. En plus, on est fabricant-poseur et on a notre usine de fabrication en Normandie qui s’appelle Normabaie. Il n’y a pas les tarifs dans le catalogue car chaque maison est différente et qu’on fait exclusivement du sur-mesure, donc ce serait une encyclopédie ! »'
+						},
+						{
+							label: 'L’isolation / la toiture / la façade',
+							text: '« D’accord, vous avez remarqué un peu de mousse ou vous sentez que la chaleur s’échappe par le haut ? Quand on sait que 30 % des pertes passent par la toiture, traiter l’enveloppe permet de protéger la maison et de garder la chaleur à l’intérieur. »'
+						}
+					]
 				},
-				{ type: 'C', text: 'Plutôt 18h, ma femme sera là.' },
-				{ type: 'R', text: 'L’ascenseur émotionnel (obligatoire) :' },
-				{ type: 'V', text: 'Par contre Mr/Mme, il en aura pour 4 à 5 heures...' },
-				{ type: 'C', text: 'Ah non, c’est beaucoup trop long !' },
 				{
-					type: 'V',
-					text: 'Je plaisante ! Seulement 1h à 1h30 grand maximum si vous avez des questions, le temps de faire l’étude, vous expliquer qui on est et vous donner une notion de prix. Comme ça, vous aurez tous les éléments quand vous voudrez avancer.'
-				},
-				{ type: 'C', text: 'Ouf, vous me rassurez !' },
-				{ type: 'V', text: 'Et ça vous coûtera quand même un café ! (ton de l’humour)' }
-			]
-		},
-		{
-			n: 7,
-			name: 'CONFIRMATION DU RDV',
-			objectif: 'Sécuriser le RDV en le reformulant clairement',
-			duration: '—',
-			lines: [
-				{
-					type: 'V',
-					text: 'Parfait ! On se voit donc [JOUR] à [HEURE] avec Madame/Monsieur. Je vous envoie un rappel SMS ce soir.'
-				},
-				{
-					type: 'C',
-					text: 'Conseil débutant : le SMS de confirmation le soir même est SYSTÉMATIQUE. Il divise le taux d’annulation de façon significative.'
-				},
-				{
-					type: 'Q',
-					text: 'Simple rappel : « Bonjour [Prénom], je vous confirme notre rendez-vous [JOUR] à [HEURE]. À très bientôt ! »'
+					kind: 'note',
+					text: 'Glissez les 11 points de découverte au fil de la conversation, avant la prise d’adresse. Ils sont dans l’onglet Découverte.'
 				}
 			]
 		},
 		{
-			n: 8,
-			name: 'CONFORTATION',
-			objectif: 'Partir en laissant une impression chaleureuse',
-			duration: '1 → 2 min',
-			lines: [
+			code: '04',
+			name: 'Prise d’adresse',
+			goal: 'Créer un premier lien concret : l’adresse, pas encore le rendez-vous.',
+			blocks: [
 				{
-					type: 'R',
-					text: 'Ne partez JAMAIS immédiatement après la prise de RDV. Accordez encore 1 à 2 minutes de conversation. Donnez-lui envie de vous revoir.'
+					kind: 'variants',
+					tag: 'GMS',
+					items: [
+						'Étape 05 — « À la rigueur, vu que vous allez faire vos courses et que vous êtes un peu pressé, ce que je vais faire, c’est que je vais vous envoyer un catalogue gratuit sur ce produit. Comme ça, ça vous permet de vous renseigner et vous penserez peut-être à moi le jour où vous avez envie de le faire. »',
+						'Étape 06 — « Venez avec moi, je vais prendre vos coordonnées. »'
+					]
 				},
 				{
-					type: 'V',
-					text: 'Si vous connaissez des personnes dans votre entourage qui cherchent à réduire leurs factures d’énergie, n’hésitez pas à leur parler de nous — nos études sont gratuites.'
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'Étape 05 bis — « À la rigueur, ce que je vais faire, c’est que je vais vous envoyer un catalogue gratuit sur ce produit. Comme ça, ça vous permet de vous renseigner et vous penserez peut-être à moi le jour où vous avez envie de le faire. »'
+					]
 				},
 				{
-					type: 'Q',
-					text: 'Sujets de confortation : ses passions et loisirs · ses projets du week-end · ses animaux / enfants / voyages · trouvez des points communs.'
+					kind: 'lines',
+					lines: [{ who: 'vendeur', text: 'Alors, vous êtes monsieur… et vous habitez au…' }]
+				}
+			]
+		},
+		{
+			code: '05',
+			name: 'Notion de prix',
+			goal: 'Ouvrir le sujet budget, sans le traiter directement.',
+			blocks: [
+				{
+					kind: 'lines',
+					lines: [
+						{
+							who: 'vendeur',
+							text: 'Écoutez, je vous fais partir ça, comme ça, ça vous permet de regarder un peu. Par contre, je suppose que si vous êtes amené à faire le projet, ce qui va vous intéresser le plus, c’est la notion de prix et les aides ?'
+						}
+					]
 				},
 				{
-					type: 'C',
-					text: 'Conseil débutant : SI VOUS N’ÊTES PAS À 2 RDV PAR JOUR C’EST QUE CETTE MÉTHODE N’EST PAS MAÎTRISÉE.'
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'Étape 09 — « Je vous demande ça car dans nos catalogues, il y a pas les tarifs et chaque maison est différente, donc forcément ce serait une encyclopédie, quoi. Mais à la rigueur, ce que je vais faire, c’est que je vous fais partir le catalogue et quand je suis dans votre secteur, je vous laisserai une notion de prix de prise en main propre, comme ça, ça vous permet d’avoir vraiment toutes les informations sur le projet. »'
+					]
+				},
+				{
+					kind: 'variants',
+					tag: 'GMS',
+					items: [
+						'Étape 09 — « Je vous demande ça car dans nos catalogues, il y a pas les tarifs et chaque maison est différente, donc forcément ce serait une encyclopédie, quoi. Mais à la rigueur, étant donné qu’on est dans la galerie toute la semaine et la semaine prochaine, ce que je vais faire, c’est que je viendrai vous laisser le catalogue et une notion de prix directement en main propre, comme ça, ça vous permet d’avoir vraiment toutes les informations sur le projet. »'
+					]
+				},
+				{
+					kind: 'pairs',
+					title: 'Objections après l’étape 09',
+					pairs: [
+						{
+							react:
+								'Non mais moi déjà juste le catalogue ça m’intéresse, ça me suffit, il y a votre numéro',
+							reply:
+								'« Bon après vous n’êtes pas contre l’information, mon intérêt c’est pas forcément de vous dire de faire quoi que ce soit mais c’est déjà de vous donner tous les tenants et aboutissants sur le projet. J’ai bien compris que c’est pas pour tout de suite et comme ça, ça vous permet vraiment d’avoir une étude complète sur le projet. »'
+						},
+						{
+							react: 'Je n’ai pas envie qu’on vienne me démarcher ou me forcer la main',
+							reply:
+								'« Justement, je comprends tout à fait, personne n’aime ça. L’idée n’est pas de vous vendre quoi que ce soit aujourd’hui, mais simplement de vous laisser un chiffrage précis et sans engagement pour que vous ayez toutes les cartes en main le jour où vous déciderez. »'
+						},
+						{
+							react: 'Envoyez-moi juste une estimation par mail ou par SMS',
+							reply:
+								'« Le souci, c’est que sans voir la configuration de votre maison, je vous donnerais un chiffre au hasard qui ne voudrait rien dire. En passant voir sur place, je vous laisse une vraie notion de prix adaptée à chez vous et aux aides auxquelles vous avez droit. »'
+						}
+					]
+				}
+			]
+		},
+		{
+			code: '06',
+			name: 'Prise de rendez-vous',
+			goal: 'Obtenir le rendez-vous, avec tous les décisionnaires.',
+			blocks: [
+				{
+					kind: 'lines',
+					lines: [
+						{
+							who: 'vendeur',
+							text: 'Ce que je fais, c’est que j’ai été bien élevé, je vais prendre un numéro de téléphone comme ça je passerai pas à l’improviste. Je vous laisserai un petit message avant de venir.'
+						},
+						{
+							who: 'vendeur',
+							text: 'Vous, en général, vous êtes plutôt disponible fin de semaine ou début de semaine, plutôt début d’après-midi ou fin de journée ?'
+						}
+					]
+				},
+				{
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'A. « Je vais essayer de revenir voir mon client en fin de semaine. Si je vous dis par exemple que je fais un crochet vers chez vous vendredi sur les coups de 17 heures. »'
+					]
+				},
+				{
+					kind: 'variants',
+					tag: 'GMS',
+					items: [
+						'B. « Je vais être sur votre secteur en fin de semaine (ou en début de semaine, selon la réponse du client). Si je vous dis par exemple que je fais un crochet vers chez vous vendredi sur les coups de 17 heures. »'
+					]
+				},
+				{
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'Annonce de l’accompagnant — A. « Ce sera avec mon conjoint qui a plus d’expérience, car moi je viens de rentrer dans l’entreprise. »',
+						'Annonce de l’accompagnant — B. « Je viendrai avec un technicien qui a plus d’expérience, ce sera mieux pour vous. »'
+					]
+				},
+				{
+					kind: 'lines',
+					lines: [
+						{
+							who: 'vendeur',
+							text: 'Après, vous vous doutez bien que ça prendra pas 10 minutes le temps de prendre les mesures. J’aime bien aussi présenter l’entreprise, c’est important de savoir qui est chez vous.'
+						},
+						{
+							who: 'vendeur',
+							text: 'Comptez quand même une heure, mais la bonne nouvelle, c’est que je coûte pas très cher. À la rigueur, un verre d’eau.'
+						}
+					]
+				}
+			]
+		},
+		{
+			code: '07',
+			name: 'Confirmation',
+			goal: 'Sécuriser le rendez-vous en le reformulant.',
+			blocks: [
+				{
+					kind: 'lines',
+					lines: [
+						{
+							who: 'vendeur',
+							text: 'Bah écoutez, on fait comme ça. Je vous renverrai un petit SMS de confirmation. On se dit vendredi à 17h avec le verre d’eau.'
+						}
+					]
+				}
+			]
+		},
+		{
+			code: '08',
+			name: 'Confortation',
+			goal: 'Partir en laissant une impression chaleureuse.',
+			blocks: [
+				{
+					kind: 'variants',
+					tag: 'Porte-à-porte',
+					items: [
+						'A. « Quoi de prévu cet après-midi ? »',
+						'B. « N’hésitez pas si vous connaissez du monde qui voudrait réaliser aussi une étude personnalisée. »'
+					]
 				}
 			]
 		}
 	];
 
-	// Répliques du script : uniquement la palette de marque — encre pour le
-	// vendeur (nous), voile pour le client (lui), accent bleu pour la question
-	// et la règle. Les quatre répliques restent lisibles au premier coup d’œil.
-	const lineChip = {
-		V: { label: 'Vendeur', cls: 'bg-foreground text-background' },
-		C: { label: 'Client', cls: 'bg-card text-muted-foreground' },
-		Q: { label: 'Question', cls: 'bg-brand/10 text-brand' },
-		R: { label: 'Règle', cls: 'bg-brand/10 text-brand' }
-	};
+	const qualif = [
+		{
+			q: 'Le ou les prospects doivent être propriétaires.',
+			detail:
+				'Les locataires, usufruitiers, acheteurs sous compromis, personnes sous tutelle ou curatelle ne sont pas décisionnaires.'
+		},
+		{
+			q: 'Le RV doit être positionné sous 48 heures maximum.',
+			detail:
+				'Avec le temps tout s’oublie. La concurrence peut passer entre-temps. Plus le délai est long, plus la motivation baisse.'
+		},
+		{
+			q: 'Tous les décisionnaires doivent être présents.',
+			detail:
+				'Ex : couple présent, ou personnes âgées avec leurs enfants si nécessaire. Évite l’objection « je dois en parler à mon mari ».'
+		},
+		{
+			q: 'Au moins 1h30 à vous accorder.',
+			detail:
+				'Une étude complète et personnalisée dure au minimum 1h30. Notre métier est d’apporter un ensemble de renseignements qui ne peut pas être fait en moins d’1 heure.'
+		},
+		{
+			q: 'Un produit inscrit dans la gamme Bravaux.',
+			detail:
+				'Connaître par cœur la gamme de produits pour ne pas proposer un produit non commercialisé.'
+		},
+		{
+			q: 'Si le RV est pris avec Madame, le confirmer le jour même avec Monsieur.',
+			detail:
+				'Si le RV est pris avec Mme sans que Mr soit au courant, vous pouvez être certain qu’il ne l’acceptera pas.'
+		}
+	];
 
-	// Encadrés : les tons gardent leur sens (alerte, danger, réussite) ; le ton
-	// « violet » était décoratif, il reprend l’accent bleu de la marque.
-	const toneCls: Record<Tone, string> = {
-		amber: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-		red: 'bg-destructive/10 text-destructive',
-		emerald: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-		violet: 'bg-brand/10 text-brand',
-		line: 'bg-card2 text-muted-foreground'
-	};
+	const decouverte = [
+		{
+			point: 'Nombre de personnes dans le foyer',
+			objectif: 'Identifier tous les décisionnaires et évaluer le pouvoir d’achat.',
+			formule:
+				'« Vous êtes combien actuellement à la maison ? C’est important pour dimensionner nos équipements. » · « Vous avez encore les enfants à la maison ou vous êtes tous les deux avec votre conjoint(e) ? »'
+		},
+		{
+			point: 'Ancienneté dans la maison',
+			objectif: 'Crédit maison (~20 ans) et ciblage du parrainage.',
+			formule:
+				'« Ça fait longtemps que vous êtes installés ici ? » · « Vous êtes dans le quartier depuis combien d’années ? Vous devez bien connaître les voisins ! »'
+		},
+		{
+			point: 'Attachement au logement',
+			objectif: 'Écarter l’objection « je vais déménager / vendre ».',
+			formule:
+				'« Vous vous plaisez bien ici, c’est un coin tranquille pour se projeter sur la durée ? » · « C’est la maison de famille où vous comptez rester un bon moment ? »'
+		},
+		{
+			point: 'Dernier gros investissement',
+			objectif: 'Repérer le profil acheteur : comptant ou crédit.',
+			formule:
+				'« Vous avez déjà fait quelques améliorations récemment sur la maison (toiture, fenêtres, voiture…) ? » · « Vous avez déjà engagé de gros travaux depuis que vous êtes arrivés ? »'
+		},
+		{
+			point: 'Métier / ancien métier',
+			objectif: 'Évaluer le niveau de revenus pour cibler la proposition.',
+			formule:
+				'« Vous êtes dans quel secteur d’activité tous les deux, si ce n’est pas indiscret ? » · « Vous profitez de la retraite maintenant ou vous êtes encore en activité ? Vous faisiez quoi comme métier ? »'
+		},
+		{
+			point: 'Situation fiscale (imposable ou non)',
+			objectif: 'Apprécier la solidité financière et l’éligibilité aux aides.',
+			formule:
+				'« Comme certaines aides de l’État et crédits d’impôt dépendent du revenu fiscal, vous êtes plutôt dans la tranche imposable ou non imposable ? »'
+		},
+		{
+			point: 'Mode de chauffage et coût',
+			objectif: 'Calculer les économies d’énergie potentielles.',
+			formule:
+				'« Aujourd’hui vous tournez à quoi pour chauffer, tout électrique, gaz, fioul ? Ça vous revient à combien à peu près par mois ou à l’année ? Avez-vous déjà réalisé un bilan thermique ? »'
+		},
+		{
+			point: 'Connaissance du produit / renseignements',
+			objectif: 'Savoir s’ils ont vu la concurrence pour adapter le discours.',
+			formule:
+				'« Vous connaissez un peu le fonctionnement ou vous avez déjà commencé à regarder ce qui se fait sur le marché ? » · « Vous avez déjà eu l’occasion de faire faire une première estimation ailleurs ? »'
+		},
+		{
+			point: 'Fourchette tarifaire de la concurrence',
+			objectif: 'Uniquement si le client a répondu oui à la question 8.',
+			formule:
+				'« Sans indiscrétion, sur ce qu’on vous a présenté, ils vous ont annoncé quelle fourchette de prix pour un projet comme le vôtre ? »'
+		},
+		{
+			point: 'Âge du foyer',
+			objectif: 'Financement accordé jusqu’à 80 ans + 11 mois au terme.',
+			formule:
+				'« Vous êtes jeunes retraités ou vous avez encore quelques années devant vous avant la retraite ? » · « Vous êtes de quelle génération, sans indiscrétion ? »'
+		},
+		{
+			point: 'Priorités et échéance du projet',
+			objectif: 'Identifier ce qu’ils veulent changer et le degré de motivation.',
+			formule:
+				'« Si vous deviez prioriser une chose à changer en premier, ce serait quoi ? Et dans l’idéal, ce serait pour quand ? »'
+		}
+	];
 
-	const modules: Record<number, ModuleDef> = {
-		1: {
-			icon: '🏢',
-			title: 'Présentation de la société',
-			subtitle: 'Qui est Bravaux, règles et contrat de l’apprenant',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'Bravaux est une entreprise spécialisée dans la transition énergétique et la rénovation de l’habitat. Née de la volonté de proposer des solutions durables et accessibles à tous les propriétaires, elle s’est rapidement développée pour devenir un acteur incontournable de la rénovation énergétique sur les régions PACA, Centre Val de Loire et Pays de la Loire.'
-				},
-				{
-					kind: 'p',
-					text: 'Forte de son expertise dans les domaines du solaire, des pompes à chaleur, de l’isolation et de la menuiserie, Bravaux accompagne ses clients de A à Z : du premier contact jusqu’au service après-vente, en passant par les démarches administratives et l’installation.'
-				},
-				{
-					kind: 'list',
-					title: 'En quelques chiffres',
-					items: [
-						'Des solutions de rénovation énergétique pour les propriétaires',
-						'Des équipes techniques, administratives et commerciales intégrées',
-						'Des produits garantis jusqu’à 30 ans',
-						'Un service client accessible via le 0805 299 363 (numéro vert gratuit)',
-						'Un accompagnement complet : étude, démarches, pose, SAV'
-					]
-				},
-				{
-					kind: 'list',
-					title: 'Règles de la société',
-					items: [
-						'Tenue et équipement exigés : chemise ou polo / pantalon de ville / chaussures de ville / sacoche / agenda, stylo et mètre.',
-						'Être à l’heure à l’agence ainsi qu’au RDV.',
-						'Maintenir la propreté et le respect des locaux et du matériel mis à disposition.',
-						'Un contact appartient à la personne qui a tapé ou sonné en premier.',
-						'La personne qui prend le contact en a la jouissance tant qu’elle est dans la société.',
-						'Une fois qu’un commercial quitte la société, ses contacts reviennent à la société.',
-						'Un bon de commande ne peut avoir que deux vendeurs.',
-						'Tout dossier doit être constitué le lendemain de la vente au plus tard.'
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: '🤝 CONTRAT DE L’APPRENANT — Je m’engage ce jour à mettre tout en œuvre pour réaliser mes objectifs, que ce soit sur un plan personnel ou professionnel. Aujourd’hui je prends conscience que ma réussite ne dépend que de mes actions et de mon état d’esprit. Aujourd’hui je m’engage à réaliser les objectifs qui me sont demandés et à trouver toutes les solutions envisageables pour y arriver. Je n’ai qu’une seule option : RÉUSSIR !'
-				}
-			]
+	type Tab = 'trame' | 'qualification' | 'decouverte';
+	type ModeTrame = 'GMS' | 'Porte-à-porte';
+	let tab = $state<Tab>('trame');
+	let modeTrame = $state<ModeTrame>('GMS');
+	const etapesDuMode = $derived.by(() =>
+		steps
+			.map((step) => ({
+				...step,
+				blocks: step.blocks.filter(
+					(block) => !('tag' in block) || block.tag === undefined || block.tag === modeTrame
+				)
+			}))
+			.filter((step) => step.blocks.length > 0)
+	);
+
+	const tabs: { key: Tab; label: string; count: string }[] = [
+		{ key: 'trame', label: 'Trame', count: '9 étapes' },
+		{ key: 'qualification', label: 'Points de qualification', count: '6 critères' },
+		{ key: 'decouverte', label: 'Points de découverte', count: '11 points' }
+	];
+
+	// Une couleur par canal, bien tranchée : GMS en violet, porte-à-porte en ambre.
+	const canal = {
+		GMS: {
+			carte: 'border border-violet-500/20 bg-violet-500/5',
+			chip: 'bg-violet-600 text-white'
 		},
-		2: {
-			icon: '🎯',
-			title: 'Objectif individuel',
-			subtitle: 'Ratios, objectif journalier et mensuel du commercial',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'Notre métier n’est que chiffres. Nous nous basons sur les ratios de la vente directe pour définir les objectifs individuels de chacun.'
-				},
-				{
-					kind: 'list',
-					title: 'Les ratios de base',
-					items: [
-						'Contact / Assise = 1 / 3',
-						'Assise / Ventes = 1 / 3',
-						'Taux d’annulation entre 15 % et 20 %'
-					]
-				},
-				{
-					kind: 'list',
-					title: 'Objectif commercial journalier — 3 actions par jour minimum',
-					items: ['2 contacts + 1 assise', '1 contact + 2 assises', '3 contacts']
-				},
-				{
-					kind: 'callout',
-					text: 'Gardez en tête : « tout part de la prise de contact. » Votre RDV commence dès votre premier échange avec le client !'
-				},
-				{
-					kind: 'table',
-					title: 'Objectif commercial mensuel',
-					headers: ['Indicateur', 'Objectif'],
-					rows: [
-						['Nombre d’actions', '60'],
-						['Nombre de contacts', '35'],
-						['Nombre d’assises', '13'],
-						['Nombre de ventes', '4'],
-						['Panier moyen', '14 000 €'],
-						['Chiffre d’affaires', '56 000 €']
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: 'Assurez-vous d’avoir une déballe confirmée tous les jours et votre CA va littéralement s’envoler !'
-				}
-			]
-		},
-		3: {
-			icon: '🏆',
-			title: 'Objectif Agence',
-			subtitle: 'Objectifs journalier et mensuel d’une agence',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'L’objectif pour toute agence est a minima d’avoir 3 déballes par jour confirmées en respectant les points de qualification d’un RDV.'
-				},
-				{
-					kind: 'list',
-					title: 'Objectif journalier d’une agence (équipe de 3 commerciaux + DA)',
-					items: [
-						'9 contacts sur la journée',
-						'3 déballes confirmées pour le jour en cours',
-						'1 vente'
-					]
-				},
-				{
-					kind: 'callout',
-					text: '« Seul on va plus vite, ensemble on va plus loin. »'
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: 'Objectif mensuel : 150 000 € net validés minimum'
-				}
-			]
-		},
-		4: {
-			icon: '🗓️',
-			title: 'Planning et journée type',
-			subtitle: 'Organisation d’une journée et d’une semaine type',
-			blocks: [
-				{
-					kind: 'table',
-					title: 'Organisation d’une journée',
-					headers: ['Heure', 'Activité'],
-					rows: [
-						['8h30 – 8h45', 'Arrivée à l’agence'],
-						['9h00', 'Briefing avec l’équipe commerciale'],
-						['9h45', 'Arrivée sur secteur TAP'],
-						['12h30', 'Retour à l’agence'],
-						['13h30', 'Formation (TAP, Produits, Présentation Financière…)'],
-						['14h30', 'Départ agence'],
-						['15h00', '1er RDV — si pas de RDV : prospection'],
-						['18h00', '2ème RDV — Fin de prospection (si objectif non atteint, on continue)']
-					]
-				},
-				{
-					kind: 'table',
-					title: 'Organisation d’une semaine type',
-					headers: ['', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'],
-					rows: [
-						['MATIN', 'TAP', 'TAP', 'TAP', 'TAP', 'TAP', '/'],
-						['MIDI', 'Formation', 'Défini DA', 'Défini DA', 'Défini DA', 'Formation ou GMS', ''],
-						[
-							'APRÈS-MIDI',
-							'Déballe +/- TAP',
-							'Déballe +/- TAP',
-							'Déballe +/- TAP',
-							'Déballe +/- TAP',
-							'Déballe',
-							'Déballe ou Repos'
-						]
-					]
-				}
-			]
-		},
-		5: {
-			icon: '📋',
-			title: 'Brief dans le détail',
-			subtitle: 'Définir la vision et les objectifs du jour',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'L’objectif du brief est de définir la vision et les objectifs du jour, tant sur un plan contacts que chiffres. Un brief doit être vivant et participatif !'
-				},
-				{
-					kind: 'list',
-					title: 'Vous devez vous présenter au brief avec',
-					items: [
-						'Les fiches contacts du jour et du lendemain dûment remplies',
-						'Les études personnalisées de la veille (s’il y a eu des RDV)',
-						'Dès le début du brief : posez vos téléphones.'
-					]
-				},
-				{
-					kind: 'steps',
-					title: 'Les étapes du brief',
-					items: [
-						{ n: '1', label: 'Analyse du cahier contacts' },
-						{
-							n: '2',
-							label: 'Analyse de la journée de la veille',
-							detail: 'fiche contact, étude et bilan général'
-						},
-						{ n: '3', label: 'Brief des déballes confirmées du jour' },
-						{ n: '4', label: 'Mise en place des objectifs et de la stratégie du jour' }
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'amber',
-					text: 'À l’issue du brief, vous devez démarrer la journée remontés comme des coucous prêts à réaliser vos objectifs !'
-				}
-			]
-		},
-		6: {
-			icon: '✔️',
-			title: 'Points de qualification',
-			subtitle: 'Qualifier ses RDV pour optimiser chaque visite',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'Optimiser son temps de travail est une des clés de votre réussite. Il est important de bien qualifier ses rendez-vous pour ne pas perdre du temps — donc de l’argent.'
-				},
-				{
-					kind: 'list',
-					title: 'Un rendez-vous qualifié — les 6 critères obligatoires',
-					numbered: true,
-					items: [
-						{
-							q: 'Le ou les prospects doivent être propriétaires.',
-							detail:
-								'Les locataires, usufruitiers, acheteurs sous compromis, personnes sous tutelle ou curatelle ne sont pas décisionnaires.'
-						},
-						{
-							q: 'Le RDV doit être positionné sous 48 heures maximum.',
-							detail:
-								'Avec le temps tout s’oublie. La concurrence peut passer entre-temps. Plus le délai est long, plus la motivation baisse.'
-						},
-						{
-							q: 'Tous les décisionnaires doivent être présents.',
-							detail:
-								'Ex : couple présent, ou personnes âgées avec leurs enfants si nécessaire. Évite l’objection « je dois en parler à mon mari ».'
-						},
-						{
-							q: 'Au moins 1h30 à vous accorder.',
-							detail:
-								'Une étude complète et personnalisée dure au minimum 1h30. Notre métier est d’apporter un ensemble de renseignements qui ne peut pas être fait en moins d’1 heure.'
-						},
-						{
-							q: 'Un produit inscrit dans la gamme Bravaux.',
-							detail:
-								'Connaître par cœur la gamme de produits pour ne pas proposer un produit non commercialisé.'
-						},
-						{
-							q: 'Si le RDV est pris avec Madame, le confirmer le jour même avec Monsieur.',
-							detail:
-								'Si le RDV est pris avec Mme sans que Mr soit au courant, vous pouvez être certain qu’il ne l’acceptera pas.'
-						}
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'amber',
-					text: 'Ces 6 critères sont OBLIGATOIRES. S’il en manque un seul, il est inutile de se déplacer. La qualification va dépendre de l’ambiance, de la découverte, de l’envie !'
-				}
-			]
-		},
-		7: {
-			icon: '🎯',
-			title: 'Points de découverte',
-			subtitle: 'Les 11 questions à poser à la prise de RDV TAP',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'Vous devez faire une bonne découverte pour savoir comment diriger votre RDV et ainsi éviter certaines objections.'
-				},
-				{
-					kind: 'callout',
-					tone: 'red',
-					text: '⚠️ Les 11 questions de la découverte doivent obligatoirement être posées à la prise de RDV TAP. Ne pas commencer le RDV s’il manque une réponse à l’une d’elles !'
-				},
-				{
-					kind: 'list',
-					numbered: true,
-					items: [
-						{
-							q: 'Nombre de personnes dans le foyer ?',
-							detail:
-								'Savoir si tous les décisionnaires sont présents. Permet de connaître le pouvoir d’achat.'
-						},
-						{
-							q: 'Depuis combien de temps habitent-ils ici ?',
-							detail: 'Crédit maison (en général 20 ans). Ciblage du parrainage.'
-						},
-						{
-							q: 'S’ils se plaisent bien chez eux ?',
-							detail: 'Pour éviter l’objection : « je vais déménager / vendre ».'
-						},
-						{
-							q: 'Le dernier investissement / gros achat.',
-							detail: 'Connaître quel type d’acheteur : comptant ou crédit.'
-						},
-						{
-							q: 'Le métier / ancien métier.',
-							detail: 'Évaluer leurs revenus pour cibler votre vente.'
-						},
-						{
-							q: 'Imposable ou pas ?',
-							detail: 'Permet d’apprécier la solidité financière du ménage.'
-						},
-						{
-							q: 'Mode de chauffage et coût.',
-							detail:
-								'Calculer les économies d’énergie potentielles. « Avez-vous déjà réalisé un bilan thermique ? »'
-						},
-						{
-							q: 'Vous connaissez le produit, vous vous êtes déjà renseigné ?',
-							detail: 'Ont-ils vu la concurrence ? Cela permettra d’adapter l’argumentation.'
-						},
-						{
-							q: 'Pour un projet comme le vôtre, dans quelle fourchette tarifaire se situe la concurrence ?',
-							detail: '(Uniquement si le client a répondu oui à la question 8.)'
-						},
-						{
-							q: 'Âge ?',
-							detail: 'Un financement est accordé jusqu’à 80 ans + 11 mois au terme du crédit.'
-						},
-						{
-							q: 'Que veulent-ils changer ?',
-							detail: 'Identifier les priorités. « Pour quand ? » évalue le degré de motivation.'
-						}
-					]
-				}
-			]
-		},
-		8: {
-			icon: '🚪',
-			title: 'Tram de prospection',
-			subtitle: 'Porte à porte — script complet Bravaux',
-			blocks: [
-				{
-					kind: 'list',
-					title: 'À avoir sur soi',
-					items: materiel.map((m) => m.label)
-				},
-				{ kind: 'phases', phases },
-				{
-					kind: 'p',
-					text: 'La fiche contact est le seul lien qui restera entre la prospection et une fois rentré chez vous. Elle doit être remplie minutieusement avec le maximum d’informations prises en porte (en lien avec les 11 points de découverte). Elle vous sera demandée systématiquement à chaque brief le matin.'
-				},
-				{
-					kind: 'list',
-					title: 'La Fiche Contact',
-					items: [
-						'🕐 Quand ? — Directement après votre prise de RDV pour que toutes les informations soient encore en tête — rien ne s’oublie plus vite qu’une conversation de porte.',
-						'📁 Où ? — Saisie aussitôt sur le CRM afin de faciliter l’organisation lors de la confirmation des RDV. Une fois à l’agence, rangez-la dans votre bannette ou le classeur dédié.'
-					]
-				}
-			]
-		},
-		9: {
-			icon: '🧠',
-			title: 'Les fondamentaux du RDV',
-			subtitle: 'Les règles d’or et la règle des 3 fois 20',
-			blocks: [
-				{
-					kind: 'list',
-					title: 'À vous qui me rendez visite',
-					numbered: true,
-					items: [
-						{
-							q: 'Essayez d’obtenir un maximum d’informations sur ma personnalité, mes besoins, mon mode de vie',
-							detail: 'c’est ce que vous appelez LA DÉCOUVERTE.'
-						},
-						{
-							q: 'Lors de notre entrevue, ne me parlez pas de VOUS, mais de MOI, de MES BESOINS, de MON INTÉRÊT, de MON PROFIT.'
-						},
-						{
-							q: 'N’oubliez surtout pas que mon désir d’acheter m’est dicté autant par une réflexion logique que par mes émotions.'
-						},
-						{
-							q: 'Parlez-moi de VOS PRODUITS dans le cadre de MES BESOINS.',
-							detail: 'Soyez naturel, n’ayez pas l’air de professer.'
-						},
-						{
-							q: 'Écoutez-moi avec la plus grande attention',
-							detail: 'car chacune de mes réactions est une perche que je vous tends.'
-						},
-						{
-							q: 'Apprenez à connaître mes besoins',
-							detail: 'et vous constaterez que je peux vous confier des commandes plus importantes.'
-						},
-						{
-							q: 'Ne me considérez pas comme un client définitivement acquis.',
-							detail: 'Dépensez autant d’énergie pour me conserver que pour me conquérir.'
-						},
-						{
-							q: 'Adaptez votre comportement à mon état d’esprit (SONCAS)',
-							detail: '= levier, motivation d’achat.'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title:
-						'La règle des 3 fois 20 — tout le monde se fait un avis de l’interlocuteur qu’il rencontre pour la première fois',
-					items: [
-						{
-							q: '20 premières secondes',
-							detail: 'Tenue, présentation, allure générale'
-						},
-						{
-							q: '20 premières paroles',
-							detail: 'Langage, vocabulaire, ton'
-						},
-						{
-							q: '20 premiers gestes',
-							detail: 'Arrivée, attitudes, posture'
-						}
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'violet',
-					text: 'L’AMBIANCE = CONFIANCE = SÉDUCTION + DÉCOUVERTE — Vous devez séduire votre client (le faire rêver) avant d’argumenter. NE DÉBUTEZ PAS VOTRE VENTE AVANT QUE LA CONFIANCE SOIT INSTALLÉE.'
-				},
-				{
-					kind: 'list',
-					title: 'Sujets à aborder',
-					items: ['Son environnement, sa décoration, son jardin, ses loisirs, ses animaux, sa vie.']
-				},
-				{
-					kind: 'list',
-					title: 'Sujets à ÉVITER',
-					items: ['Le négatif, la religion, la politique, tout sujet polémique.']
-				},
-				{
-					kind: 'callout',
-					tone: 'red',
-					text: 'LES MOTS « DEVIS » ET « TRAVAUX » SONT À BANNIR EN PROSPECTION.'
-				}
-			]
-		},
-		10: {
-			icon: '🗺️',
-			title: 'Déroulé d’un RDV',
-			subtitle: 'De la prise de rendez-vous à la confortation',
-			blocks: [
-				{
-					kind: 'p',
-					text: '1.A — La prise de rendez-vous : en porte à porte, GMS, Phoning ou autre... Voir « Les 8 étapes de la prise de RDV » / « Les 11 questions de la découverte » / « Les 6 critères d’un RDV qualifié ». Remplir la fiche contact, classer sur le CRM, annoncer le contact.'
-				},
-				{
-					kind: 'steps',
-					title: '1.B — Les étapes du RDV et de la vente',
-					items: [
-						{
-							n: '1',
-							label: 'Ambiance et découverte (10 min minimum)',
-							detail:
-								'Créer un climat de confiance. S’intéresser à la vie, le travail, les loisirs. Refaire le tour des 11 questions si nécessaire. Anticiper les objections. Demander « un coin de table » pour sortir vos affaires.'
-						},
-						{
-							n: '2',
-							label: 'Prise de cotes (Variable)',
-							detail:
-								'Étape primordiale pour tout projet hors solaire. Bien chiffrer commence par un bon métré. Pour une toiture : monter sur le toit, faire un diagnostic. Nous sommes des professionnels.'
-						},
-						{
-							n: '3',
-							label: 'Étude Personnalisée',
-							detail:
-								'Remplir la première partie de l’étude avec les clients (tous décisionnaires à table). Éviter le canapé — les clients doivent vous faire face.'
-						},
-						{
-							n: '4',
-							label: 'Présentation société / Déballe Catalogue (15 min environ)',
-							detail:
-								'Rassurer le client sur Bravaux. Montrer que nous nous occupons de tout de A à Z. Verrou : « J’imagine que le jour où vous allez [projet], vous ferez appel à une société comme la nôtre... »'
-						},
-						{
-							n: '5',
-							label: 'Rédaction Déballe (10 min environ)',
-							detail:
-								'Faire un chiffrage détaillé sans que les clients en prennent connaissance. Maintenir l’ambiance durant cette phase.'
-						},
-						{
-							n: '6',
-							label: 'Présentation Déballe',
-							detail:
-								'Doit bouger, être vivant et faire participer les clients. Pour être convaincant, soyez convaincu.'
-						},
-						{
-							n: '7',
-							label: 'Bon de Commande et dossier',
-							detail: 'Voir book BDC et dossier.'
-						},
-						{
-							n: '8',
-							label: 'Confortation (15 min minimum)',
-							detail:
-								'Prendre le temps de conforter la vente. Ne pas partir une fois le contrat signé. Laisser ses coordonnées. Programmer un RDV de confort sous 48h.'
-						}
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'amber',
-					text: 'Pourquoi arrêter un R1 ? Un R2 doit être positionné chez le prospect sous 48h si : décisionnaire absent ou pressé (pas 1h30 à nous accorder) · visite impromptue.'
-				}
-			]
-		},
-		11: {
-			icon: '📖',
-			title: 'Le catalogue',
-			subtitle: 'La présentation de la société page par page',
-			blocks: [
-				{
-					kind: 'p',
-					text: '« Messieurs Dames, je vais vous présenter la société car j’imagine que c’est important de savoir à qui vous avez à faire, n’est-ce pas ? »'
-				},
-				{
-					kind: 'table',
-					title: 'Structure de présentation',
-					headers: ['Repère', 'Contenu'],
-					rows: [
-						[
-							'P1',
-							'Structure de la société — Bravaux, c’est nous-mêmes : nous nous occupons des particuliers. Notre équipe technique et administrative assure le suivi complet de votre projet.'
-						],
-						[
-							'P2/3',
-							'Sommaire — Éco-énergie et solutions de transition : panneaux photovoltaïques, pompes à chaleur, isolation thermique, menuiserie.'
-						],
-						[
-							'P4/5',
-							'Histoire de la société — spécialisée dans la rénovation énergétique, implantée sur la région PACA. « Vous voyez, Bravaux est une société sérieuse, n’est-ce pas ? »'
-						],
-						[
-							'P6/7',
-							'Le concept — UN SEUL INTERLOCUTEUR POUR UN SERVICE GLOBAL. On s’occupe de tout de A à Z : le conseil, les démarches administratives, la logistique, l’installation, l’entretien, le service client.'
-						],
-						[
-							'P8/9',
-							'La gamme de produits — « Je vous rassure, je ne vais pas vous faire tout le catalogue, sinon je mange là ce soir ! » (humour)'
-						],
-						[
-							'P10/11',
-							'Les services Bravaux — 5 étapes : conseiller → démarches administratives → métrage technique → pose (8 à 12 semaines) → contrôle qualité → service satisfaction client.'
-						],
-						[
-							'Photos & avis',
-							'Montrer les différents types d’installation. Présenter les avis clients et les certifications (RGE, CSTB...).'
-						],
-						[
-							'Parrainage',
-							'Si vous êtes contents de nous, parlez-en à votre entourage. Si ces personnes travaillent avec nous grâce à vous, nous vous récompensons.'
-						]
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'violet',
-					text: 'Phrase finale de verrou : « De ce que je vous ai présenté, Bravaux est une société avec laquelle vous seriez susceptible de travailler, n’est-ce pas ? » — VOUS NE PASSEZ PAS À LA SUITE TANT QUE VOUS N’AVEZ PAS UN OUI FRANC !'
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: 'UNE BONNE PRÉSENTATION CATALOGUE, C’EST L’ASSURANCE D’ÉLIMINER EN 15 MINUTES DES OBJECTIONS !'
-				}
-			]
-		},
-		12: {
-			icon: '💶',
-			title: 'Déballe FI',
-			subtitle: 'Paiement comptant, Facilité de Paiement, méthode ARRIS',
-			blocks: [
-				{
-					kind: 'script',
-					lines: [
-						{
-							type: 'V',
-							text: 'Monsieur/Madame, je vais maintenant vous expliquer les différents modes de paiement chez Bravaux. Nous vous proposons deux solutions : le Paiement Comptant et la Facilité de Paiement.'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title: '1/ Le Paiement Comptant',
-					items: [
-						'30 % d’acompte à la date du métrage — 70 % à la pose.',
-						'Uniquement 10 % de notre clientèle le choisit.'
-					]
-				},
-				{
-					kind: 'list',
-					title: '2/ Éligibilité à la Facilité de Paiement — 3 critères',
-					check: true,
-					items: [
-						'Être propriétaire (c’est bien le cas sinon je ne serais pas là)',
-						'Avoir moins de 84 ans',
-						'Avoir un revenu minimal de 1 000 € / mois dans le foyer'
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: 'Bonne nouvelle : vous êtes éligible à la Facilité de Paiement !'
-				},
-				{
-					kind: 'p',
-					text: '3/ Les avantages — Frais intermédiaires : les inconvénients classiques d’un crédit sont les frais de dossier, de gestion et de solde. Chez Bravaux, notre métier n’est pas de nous enrichir sur notre clientèle — nous avons négocié :'
-				},
-				{
-					kind: 'list',
-					check: true,
-					items: ['Frais de dossier = 0 €', 'Frais de gestion = 0 €', 'Frais de solde = 0 €']
-				},
-				{
-					kind: 'table',
-					title: '4/ La méthode ARRIS — Souplesse de gestion',
-					headers: ['Lettre', 'Action', 'Conditions', 'Coût'],
-					rows: [
-						['A', 'AUGMENTER', 'votre mensualité à tout moment', '0 €'],
-						['R', 'RÉDUIRE', 'votre mensualité à tout moment', '0 €'],
-						['R', 'REPORTER', 'une mensualité (2 fois/an max)', '0 €'],
-						['I', 'INJECTER', 'une somme (min. 3x la mensualité)', '0 €'],
-						['S', 'SOLDER', 'votre financement à tout moment', '0 €']
-					]
-				},
-				{
-					kind: 'list',
-					title: '5/ Le Versement Confort et la Flèche du temps',
-					items: [
-						'À la commande : 0 €',
-						'Au métrage : 0 €',
-						'Pendant la fabrication : 0 €',
-						'À la pose : 0 €',
-						'1 mois après la pose : départ sur la mensualité validée, modulable à volonté'
-					]
-				}
-			]
-		},
-		13: {
-			icon: '☀️',
-			title: 'Déballe Solaire',
-			subtitle: 'Autoconsommation, fournisseur d’énergie, transfert de charge',
-			blocks: [
-				{
-					kind: 'list',
-					numbered: true,
-					items: [
-						'Étude 1ère page (faire sortir les premières objections)',
-						'Présentation du catalogue Bravaux',
-						'Présentation solaire'
-					]
-				},
-				{
-					kind: 'script',
-					lines: [
-						{
-							type: 'V',
-							text: 'Avant de vous expliquer la centrale d’autoconsommation, je vais vous expliquer les avantages et les inconvénients à avoir un fournisseur d’énergie.'
-						}
-					]
-				},
-				{
-					kind: 'table',
-					title: 'Fournisseur d’énergie — Avantages / Inconvénients',
-					headers: ['AVANTAGES', 'INCONVÉNIENTS'],
-					rows: [
-						['Avoir du courant', 'Tarifs non contrôlés'],
-						['Confort', 'Augmentation du tarif EDF de 5,5% / 10 ans'],
-						['Pas de gestion', 'Taxe ~63% (TURPE + taxes diverses)'],
-						['', 'Régularisation non contrôlée'],
-						['', 'Crédit à vie']
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'violet',
-					text: 'Verrou : « Vous comprenez maintenant l’intérêt de réfléchir à l’autoconsommation, n’est-ce pas ? »'
-				},
-				{
-					kind: 'table',
-					title: 'Calcul de l’autoconsommation',
-					headers: ['CONSOMMATION', 'ÉCONOMIE'],
-					rows: [
-						['Chauffage = 40% de la facture', 'Autoconsommation (utilisation de PVGIS)'],
-						['Eau chaude sanitaire = 30%', 'Ballon thermodynamique : éco. de 70% sur l’ECS'],
-						['Domestique (équipements) = 20%', 'Domotique : 20% de la consommation globale'],
-						['Piscine = 10%', '—']
-					]
-				},
-				{
-					kind: 'p',
-					text: 'Financement du projet — Transfert de charge : le transfert de charge permet de financer votre installation grâce aux économies réalisées. Le client ne sort pas d’argent supplémentaire de sa poche — il réoriente ce qu’il payait déjà à son fournisseur d’énergie.'
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: 'Verrou final : « Donc on est bien d’accord qu’en additionnant votre transfert de charge plus votre capital disponible, cela passe bien dans votre budget, n’est-ce pas ? »'
-				}
-			]
-		},
-		14: {
-			icon: '🛡️',
-			title: 'Objections',
-			subtitle: 'La méthodologie de traitement des objections',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'Savoir vendre signifie aussi savoir négocier, et la négociation n’existe qu’à partir du moment où le client dit « non ».'
-				},
-				{
-					kind: 'steps',
-					title: 'Méthodologie du traitement des objections',
-					items: [
-						{
-							n: '1',
-							label: 'ÉCOUTER ACTIVEMENT',
-							detail: 'Se taire et ne jamais interrompre son client.'
-						},
-						{
-							n: '2',
-							label: 'ACQUIESCER L’OBJECTION',
-							detail:
-								'Aller dans le sens du client positivement sans jamais lui dire « non mais... ».'
-						},
-						{
-							n: '3',
-							label: 'ISOLER L’OBJECTION',
-							detail: 'Poser une question pour être sûr que l’objection est unique.'
-						},
-						{
-							n: '4',
-							label: 'REFORMULER L’OBJECTION',
-							detail: 'Répéter l’objection avec les mêmes mots pour inciter le client à préciser.'
-						},
-						{
-							n: '5',
-							label: 'TRAITER L’OBJECTION',
-							detail: 'Convaincre le client de s’allier à nos propos de sa propre volonté.'
-						},
-						{
-							n: '6',
-							label: 'REFORMULER AVEC OUI DE VERROU',
-							detail: 'Vérifier et faire affirmer que l’objection n’a plus lieu d’être.'
-						}
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'red',
-					text: 'NE JAMAIS INTERROMPRE UN CLIENT'
-				},
-				{
-					kind: 'list',
-					title: '« IL FAUT QUE JE RÉFLÉCHISSE »',
-					items: [
-						{ q: 'Écouter / Acquiescer', detail: '« d’accord, j’ai compris... » + hocher la tête' },
-						{
-							q: 'Isoler',
-							detail: '« Si je comprends bien, vous souhaitez réfléchir à ma proposition ? »'
-						},
-						{
-							q: 'Reformuler',
-							detail:
-								'« Si vous souhaitez réfléchir, c’est que ma proposition vous intéresse, et je suppose qu’il y a quelque chose qui vous fait hésiter ? »'
-						},
-						{
-							q: 'Traiter',
-							detail:
-								'« Pendant que je suis là, je vais essayer d’éclaircir le ou les points qui vous font hésiter. »'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title: '« JE DOIS EN PARLER À... »',
-					items: [
-						{ q: 'Écouter / Acquiescer', detail: '« d’accord, j’ai compris... »' },
-						{
-							q: 'Isoler',
-							detail:
-								'« Vous devez donc en parler avec [X], et ce sont eux qui prennent la décision ? »'
-						},
-						{ q: 'Reformuler', detail: '« Vous souhaitez donc parler de votre projet à [X]. »' },
-						{
-							q: 'Traiter',
-							detail: '« Est-ce que [X] intervient aussi pour vos achats quotidiens ? »'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title: '« ON VEUT VOIR LA CONCURRENCE »',
-					items: [
-						{
-							q: 'Écouter / Acquiescer',
-							detail: '« Votre souhait est légitime, je le comprends. »'
-						},
-						{
-							q: 'Isoler',
-							detail: '« Pouvez-vous me dire ce qui vous semble perfectible dans ma proposition ? »'
-						},
-						{
-							q: 'Traiter',
-							detail: '« Pourquoi aller chercher ailleurs ce que vous avez sous la main ? »'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title: '« C’EST CHER »',
-					items: [
-						{ q: 'Écouter / Acquiescer', detail: '« d’accord, j’ai compris... »' },
-						{
-							q: 'Isoler',
-							detail:
-								'« C’est cher par rapport à l’idée que vous vous faisiez, ou cela dépasse votre budget ? »'
-						},
-						{ q: 'Reformuler', detail: '« Vous pensiez donc que le prix serait moins de X€. »' },
-						{
-							q: 'Traiter',
-							detail:
-								'« Que représente cette différence sur les 15 années pendant lesquelles vous allez profiter de votre installation ? »'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title: '« CE N’EST PAS POUR TOUT DE SUITE »',
-					items: [
-						{ q: 'Écouter / Acquiescer', detail: '« d’accord, j’ai compris... »' },
-						{ q: 'Isoler', detail: '« Vous vous êtes fixé une date pour la réalisation ? »' },
-						{
-							q: 'Traiter',
-							detail:
-								'« Avez-vous tenu compte de ce que cette attente va vous coûter ? Économies perdues + augmentation des prix matières... »'
-						}
-					]
-				},
-				{
-					kind: 'list',
-					title: '« JE NE SIGNE JAMAIS DANS LA PRÉCIPITATION »',
-					items: [
-						{ q: 'Écouter / Acquiescer', detail: '« d’accord, j’ai compris... »' },
-						{
-							q: 'Isoler',
-							detail:
-								'« Vous souhaitez donc un temps de réflexion, ou par principe vous ne souhaitez pas vous engager ce soir ? »'
-						},
-						{ q: 'Traiter', detail: 'Vérifier si l’objection réelle n’est pas le prix.' }
-					]
-				},
-				{
-					kind: 'p',
-					text: '→ LUI FAIRE DIRE LE PRIX dans tous les cas.'
-				},
-				{
-					kind: 'callout',
-					tone: 'violet',
-					text: 'Rappel des OUI de verrou — Stratégie des micro-accords : habituer l’interlocuteur à dire « Oui » tout au long de l’échange. La décision finale devient une conséquence naturelle des « oui » formulés pendant la rencontre.'
-				},
-				{
-					kind: 'list',
-					items: [
-						'« Serez-vous d’accord pour dire que... ? »',
-						'« Avez-vous remarqué que... ? »',
-						'« Vous arrive-t-il de penser que... ? »',
-						'« Cela vous rappelle quelque chose... ? »',
-						'Affirmation terminée par : « d’accord ? / entendu ? »',
-						'Énoncer une évidence + « non ? / n’est-ce pas ? »'
-					]
-				}
-			]
-		},
-		15: {
-			icon: '🤝',
-			title: 'DO — Demande d’Opportunité',
-			subtitle: 'Le coup de téléphone qui fait pencher la balance',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'La DO est obligatoire. Elle permet d’avoir un excellent moyen de pression et de verrou lors du RDV avec son client pour signer en R1.'
-				},
-				{
-					kind: 'table',
-					title: 'Déroulement d’une DO',
-					headers: ['Côté client', 'Côté responsable'],
-					rows: [
-						['Nom client + ville', 'Répondre de façon positive'],
-						['Ambiance positive', 'Répéter mot pour mot'],
-						['Projet identifié', 'Se lever à l’annonce du prix'],
-						['Solution de financement présentée', 'Attaque de vente + tendre la main'],
-						['Bagarre pour avoir un geste', 'Rappeler pour la décision'],
-						['Répéter que les clients veulent travailler avec nous', '—']
-					]
-				},
-				{
-					kind: 'list',
-					title: 'Entre les 2 appels',
-					items: [
-						'Dire que vous espérez avoir 400-500€ — « ce serait génial ! »',
-						'Demander un verre d’eau',
-						'Stresser légèrement et espérer avec le client',
-						'Vivre la situation avec le client — DYNAMISME, THÉÂTRE, PERSUASIF, ÉMOTION'
-					]
-				},
-				{
-					kind: 'script',
-					lines: [
-						{
-							type: 'V',
-							text: 'Bonjour [Responsable], je ne vous dérange pas ? Je vous appelle car je suis chez M. X à [VILLE], on est sur un projet [TYPE] avec un transfert de charge à hauteur de X€/mois. Les clients sont prêts à nous faire travailler, mais la seule chose qui les fait hésiter c’est le prix. Je voulais voir avec vous s’il est possible de faire quelque chose pour eux ?'
-						}
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'red',
-					text: 'AUCUNE DO NE DOIT ÊTRE FAITE TANT QUE VOUS N’AVEZ PAS TRAITÉ TOUTES LES OBJECTIONS PENDANT AU MOINS 1/4 D’HEURE. SINON LA DO N’A PAS D’IMPACT.'
-				},
-				{
-					kind: 'list',
-					title: 'Thèmes de DO',
-					items: [
-						'Le rachat / reprise',
-						'La prise de vue (photo avant/après)',
-						'Le client ou chantier référence',
-						'L’offre de parrainage',
-						'L’opération déstockage',
-						'La maison témoin'
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'amber',
-					text: 'RAPPEL : aucune remise ou offre de prix ne peut être décidée par le technicien conseil. Elle doit être validée par un responsable hiérarchique.'
-				}
-			]
-		},
-		16: {
-			icon: '😌',
-			title: 'Conforte',
-			subtitle: 'Rassurer les clients après la signature',
-			blocks: [
-				{
-					kind: 'p',
-					text: 'On doit rassurer les clients !!! Vous avez passé 2h à convaincre votre client — restez au minimum 30 minutes pour asseoir sa décision.'
-				},
-				{
-					kind: 'steps',
-					items: [
-						{
-							n: '1',
-							label:
-								'Après avoir bien relu les documents avec vos clients, les remercier de leur confiance.'
-						},
-						{ n: '2', label: 'Ne pas oublier de prendre un RDV métré.' },
-						{ n: '3', label: 'Continuer le climat de confiance — ambiance.' },
-						{
-							n: '4',
-							label: 'Aborder et demander les noms de connaissances pour le parrainage.'
-						},
-						{ n: '5', label: 'Rappeler la procédure qui va suivre.' },
-						{ n: '6', label: 'Reprendre l’ambiance.' },
-						{ n: '7', label: 'Positionner un RDV de conforte pendant le R1, à J+1 ou J+2.' }
-					]
-				},
-				{
-					kind: 'steps',
-					title: 'La procédure post-signature',
-					items: [
-						{ n: '1', label: 'Le service vérification commande vous appellera' },
-						{ n: '2', label: 'Le passage du métreur' },
-						{ n: '3', label: 'La secrétaire prend RDV pour la pose' },
-						{ n: '4', label: 'On pose' },
-						{ n: '5', label: 'Visite du responsable des poses' },
-						{ n: '6', label: 'Satisfaction client à leur disposition' }
-					]
-				},
-				{
-					kind: 'callout',
-					tone: 'emerald',
-					text: 'FÉLICITATIONS ! Vous avez terminé le book de formation commercial Bravaux. Maîtrisez chaque module, entraînez-vous quotidiennement, et vos résultats suivront. 🏆'
-				}
-			]
+		'Porte-à-porte': {
+			carte: 'border border-amber-500/20 bg-amber-500/5',
+			chip: 'bg-amber-600 text-white'
 		}
 	};
-
-	// Ordre des onglets : les 16 modules du book de formation.
-	const moduleOrder = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-
-	// Module actif (tab) dans la page Books — Module 8 (trame TAP) par défaut.
-	let activeModule = $state<number>(8);
 </script>
 
 <div class="mx-auto max-w-6xl">
-	<Card class="gap-0 overflow-visible rounded-2xl border-0 py-0 shadow-none">
-		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
+	<Card
+		class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]"
+	>
+		<CardHeader class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
-				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/books']}</span>
-					Books
+					Trame de prospection
 				</CardTitle>
-				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
-					Les {moduleOrder.length} modules du book de formation
+				<p class="mt-1 pl-6 text-[12px] font-medium text-muted-foreground">
+					Guide terrain Bravaux · porte-à-porte et galerie marchande
 				</p>
-			</div>
-
-			<div class="flex items-center gap-1.5">
-				<button
-					type="button"
-					disabled={activeModule === moduleOrder[0]}
-					onclick={() => (activeModule = activeModule - 1)}
-					class="flex h-9 items-center gap-1 rounded-full bg-card2 px-3.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-glass-3 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-				>
-					<ChevronLeft class="size-3.5" strokeWidth={2.2} />
-					Précédent
-				</button>
-				<button
-					type="button"
-					disabled={activeModule === moduleOrder[moduleOrder.length - 1]}
-					onclick={() => (activeModule = activeModule + 1)}
-					class="flex h-9 items-center gap-1 rounded-full bg-primary px-3.5 text-[12px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
-				>
-					Suivant
-					<ChevronRight class="size-3.5" strokeWidth={2.2} />
-				</button>
 			</div>
 		</CardHeader>
 
 		<CardContent class="px-5 pt-4 pb-5">
-			<div class="flex flex-col gap-5 lg:flex-row">
-				<!-- Sommaire des 16 modules, en colonne sur grand écran -->
-				<aside class="hidden shrink-0 lg:block lg:w-64">
-					<div class="sticky top-2 rounded-2xl bg-card2 p-3.5">
-						<p class="px-1 text-[12px] font-semibold text-foreground">Sommaire</p>
-						<p class="px-1 text-[11px] font-medium text-muted-foreground">
-							Les {moduleOrder.length} modules du book
-						</p>
-						<nav class="mt-3 space-y-0.5">
-							{#each moduleOrder as m (m)}
-								<button
-									type="button"
-									onclick={() => (activeModule = m)}
-									class={[
-										'flex w-full items-center gap-1.5 rounded-full py-2 pr-2 pl-2.5 text-left transition-colors',
-										activeModule === m
-											? 'bg-card font-semibold text-foreground shadow-sm'
-											: 'font-medium text-muted-foreground hover:bg-card/60 hover:text-foreground'
-									].join(' ')}
-								>
-									<span
-										class="w-3.5 shrink-0 text-[11px] font-bold text-muted-foreground tabular-nums"
-									>
-										{m}
-									</span>
-									<span class="shrink-0 text-[13px] leading-none">{modules[m].icon}</span>
-									<span class="min-w-0 flex-1 truncate text-[12.5px]">{modules[m].title}</span>
-								</button>
-							{/each}
-						</nav>
-					</div>
-				</aside>
-
-				<!-- Sommaire horizontal, pour les écrans étroits -->
-				<div class="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
-					{#each moduleOrder as m (m)}
-						<button
-							type="button"
-							onclick={() => (activeModule = m)}
+			<!-- Les références de qualification et la trame terrain. -->
+			<div class="flex flex-wrap gap-1.5">
+				{#each tabs as t (t.key)}
+					<button
+						type="button"
+						onclick={() => (tab = t.key)}
+						class={[
+							'flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] transition-colors',
+							tab === t.key
+								? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+								: 'bg-card2 font-medium text-muted-foreground hover:bg-glass-3 hover:text-foreground'
+						].join(' ')}
+					>
+						{t.label}
+						<span
 							class={[
-								'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] whitespace-nowrap transition-colors',
-								activeModule === m
-									? 'bg-primary font-semibold text-primary-foreground shadow-sm'
-									: 'bg-card2 font-medium text-muted-foreground'
+								'rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums',
+								tab === t.key
+									? 'bg-white/20 text-primary-foreground'
+									: 'bg-card text-muted-foreground'
 							].join(' ')}
 						>
-							<span class="font-bold tabular-nums">{m}</span>
-							{modules[m].icon}
-							{modules[m].title}
-						</button>
-					{/each}
-				</div>
-
-				<div class="min-w-0 flex-1 space-y-4">
-					<!-- En-tête du module -->
-					<div class="flex flex-wrap items-center gap-3 rounded-2xl bg-card2 p-4">
-						<span
-							class="grid size-12 shrink-0 place-items-center rounded-2xl bg-card text-[22px] leading-none"
-						>
-							{modules[activeModule].icon}
+							{t.count}
 						</span>
-						<div class="min-w-0 flex-1">
-							<p class="text-[10.5px] font-bold tracking-[0.14em] text-brand uppercase">
-								Module {activeModule} / {moduleOrder.length}
-							</p>
-							<h1
-								class="text-[20px] leading-tight font-semibold tracking-[-0.02em] text-foreground"
-							>
-								{modules[activeModule].title}
-							</h1>
-							<p class="mt-0.5 text-[12px] font-medium text-muted-foreground">
-								{modules[activeModule].subtitle}
-							</p>
-						</div>
-					</div>
+					</button>
+				{/each}
+			</div>
 
-					{#each modules[activeModule].blocks as block}
-						{#if block.kind === 'p'}
-							<div class="rounded-2xl bg-card2 p-4">
-								<p class="text-[13px] leading-relaxed text-muted-foreground">{block.text}</p>
-							</div>
-						{:else if block.kind === 'callout'}
-							<div
+			{#if tab === 'trame'}
+				<div
+					class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card2 p-3"
+				>
+					<div>
+						<p class="text-[12px] font-semibold text-foreground">Mode de prospection</p>
+						<p class="mt-0.5 text-[11px] text-muted-foreground">
+							Affiche les étapes du canal et les éléments communs.
+						</p>
+					</div>
+					<div
+						class="inline-flex rounded-xl bg-card p-1"
+						role="group"
+						aria-label="Mode de prospection"
+					>
+						{#each ['GMS', 'Porte-à-porte'] as mode (mode)}
+							<button
+								type="button"
+								aria-pressed={modeTrame === mode}
+								onclick={() => (modeTrame = mode as ModeTrame)}
 								class={[
-									'rounded-2xl p-3.5 text-[13px] leading-relaxed font-medium',
-									toneCls[block.tone ?? 'line']
+									'rounded-lg px-3 py-2 text-[11.5px] font-semibold transition-colors',
+									modeTrame === mode
+										? mode === 'GMS'
+											? 'bg-violet-600 text-white shadow-sm'
+											: 'bg-amber-600 text-white shadow-sm'
+										: 'text-muted-foreground hover:bg-card2 hover:text-foreground'
 								].join(' ')}
 							>
-								{block.text}
-							</div>
-						{:else if block.kind === 'list'}
-							<div class="rounded-2xl bg-card2 p-4">
-								{#if block.title}
-									<p class="mb-3 text-[13.5px] font-semibold text-foreground">
-										{block.title}
-									</p>
-								{/if}
-								<div class="space-y-2.5">
-									{#each block.items as item}
-										{@const text = typeof item === 'string' ? item : item.q}
-										{@const detail = typeof item === 'string' ? undefined : item.detail}
-										{@const i = block.items.indexOf(item)}
-										<div class="flex items-start gap-3">
-											{#if block.numbered}
-												<span
-													class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-brand/10 text-[12px] font-bold text-brand"
-												>
-													{i + 1}
-												</span>
-											{:else if block.check}
-												<span
-													class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand/10 text-[11px] text-brand"
-												>
-													✓
-												</span>
-											{:else}
-												<span class="mt-[7px] size-1.5 shrink-0 rounded-full bg-line-strong"></span>
-											{/if}
-											<div class="min-w-0">
-												<p class="text-[13px] font-semibold text-foreground">{text}</p>
-												{#if detail}
-													<p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-														{detail}
-													</p>
-												{/if}
-											</div>
-										</div>
-									{/each}
-								</div>
-							</div>
-						{:else if block.kind === 'table'}
-							<div class="rounded-2xl bg-card2 p-4">
-								{#if block.title}
-									<p class="mb-3 text-[13.5px] font-semibold text-foreground">
-										{block.title}
-									</p>
-								{/if}
-								<div class="overflow-x-auto">
-									<table class="w-full border-collapse text-left">
-										<thead>
-											<tr>
-												{#each block.headers as h}
-													<th
-														class="border-b border-line px-2.5 py-2 text-[10.5px] font-bold tracking-[0.1em] text-muted-foreground uppercase"
-													>
-														{h}
-													</th>
-												{/each}
-											</tr>
-										</thead>
-										<tbody>
-											{#each block.rows as row}
-												<tr class="border-b border-line/60 last:border-0">
-													{#each row as cell, ci}
-														<td
-															class={[
-																'px-2.5 py-2 align-top text-[12.5px] leading-relaxed',
-																ci === 0 ? 'font-semibold text-foreground' : 'text-muted-foreground'
-															].join(' ')}
-														>
-															{cell}
-														</td>
-													{/each}
-												</tr>
-											{/each}
-										</tbody>
-									</table>
-								</div>
-							</div>
-						{:else if block.kind === 'script'}
-							<div class="rounded-2xl bg-card2 p-4">
-								{#if block.lines.length > 1}
-									<p class="mb-3 text-[13.5px] font-semibold text-foreground">Le script</p>
-								{/if}
-								<div class="space-y-2">
-									{#each block.lines as line}
-										<div class="flex items-start gap-2.5">
-											<span
-												class={[
-													'mt-0.5 w-16 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[9.5px] font-bold tracking-[0.06em] uppercase',
-													lineChip[line.type].cls
-												].join(' ')}
-											>
-												{lineChip[line.type].label}
-											</span>
-											<p
-												class={[
-													'text-[13px] leading-relaxed',
-													line.type === 'V' || line.type === 'C'
-														? 'text-foreground'
-														: 'text-muted-foreground'
-												].join(' ')}
-											>
-												{#if line.type === 'V' || line.type === 'C'}
-													« {line.text} »
-												{:else}
-													{line.text}
-												{/if}
-											</p>
-										</div>
-									{/each}
-								</div>
-							</div>
-						{:else if block.kind === 'steps'}
-							<div class="rounded-2xl bg-card2 p-4">
-								{#if block.title}
-									<p class="mb-3 text-[13.5px] font-semibold text-foreground">
-										{block.title}
-									</p>
-								{/if}
-								<div class="space-y-2.5">
-									{#each block.items as s}
-										<div class="flex items-start gap-3">
-											<span
-												class="grid size-8 shrink-0 place-items-center rounded-xl bg-brand/10 text-[15px] font-bold text-brand"
-											>
-												{s.n}
-											</span>
-											<div class="min-w-0 pt-0.5">
-												<p class="text-[13px] font-semibold text-foreground">{s.label}</p>
-												{#if s.detail}
-													<p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
-														{s.detail}
-													</p>
-												{/if}
-											</div>
-										</div>
-									{/each}
-								</div>
-							</div>
-						{:else if block.kind === 'phases'}
-							<!-- Les 8 phases de la trame TAP -->
-							{#each block.phases as p}
-								<div class="rounded-2xl bg-card2 p-4">
-									<div class="flex items-start gap-3">
-										<span
-											class="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand/10 text-[18px] font-bold text-brand"
-										>
-											{p.n}
-										</span>
-										<div class="min-w-0 flex-1">
-											<div class="flex flex-wrap items-center gap-2">
-												<h2 class="text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-													{p.name}
-												</h2>
-												{#if p.duration !== '—'}
-													<span
-														class="rounded-full bg-card px-2 py-0.5 text-[10px] font-bold tracking-[0.06em] text-muted-foreground uppercase"
-													>
-														{p.duration}
-													</span>
-												{/if}
-											</div>
-											<p class="mt-0.5 text-[12px] text-muted-foreground italic">{p.objectif}</p>
-										</div>
-									</div>
+								{mode}
+							</button>
+						{/each}
+					</div>
+				</div>
+				<p class="mt-3 rounded-xl bg-brand/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-brand">
+					A / B / C = formulations au choix. {modeTrame === 'GMS'
+						? 'GMS = galerie marchande.'
+						: 'Porte-à-porte = au domicile.'} Les blancs marquent une pause.
+				</p>
 
-									<div class="mt-3 space-y-2">
-										{#each p.lines as line}
-											<div class="flex items-start gap-2.5">
-												<span
-													class={[
-														'mt-0.5 w-16 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[9.5px] font-bold tracking-[0.06em] uppercase',
-														lineChip[line.type].cls
-													].join(' ')}
-												>
-													{lineChip[line.type].label}
-												</span>
-												<p
-													class={[
-														'text-[13px] leading-relaxed',
-														line.type === 'V' || line.type === 'C'
-															? 'text-foreground'
-															: 'text-muted-foreground'
-													].join(' ')}
-												>
-													{#if line.type === 'V' || line.type === 'C'}
-														« {line.text} »
-													{:else}
-														{line.text}
-													{/if}
-												</p>
-											</div>
-										{/each}
-									</div>
+				<div class="mt-4 space-y-4">
+					{#each etapesDuMode as step (step.code)}
+						<section class="rounded-2xl bg-card2 p-4 sm:p-5">
+							<header class="flex items-start gap-3">
+								<span
+									class="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand/10 text-[14px] font-bold text-brand tabular-nums"
+								>
+									{step.code}
+								</span>
+								<div class="min-w-0">
+									<h2
+										class="text-[15px] leading-tight font-semibold tracking-[-0.01em] text-foreground"
+									>
+										{step.name}
+									</h2>
+									<p class="mt-0.5 text-[12px] leading-snug text-muted-foreground italic">
+										{step.goal}
+									</p>
 								</div>
-							{/each}
-						{/if}
+							</header>
+
+							<div class="mt-3.5 space-y-3">
+								{#each step.blocks as block}
+									{#if block.kind === 'variants'}
+										<div
+											class={['rounded-xl bg-card p-3.5 dark:bg-card', canal[block.tag].carte].join(
+												' '
+											)}
+										>
+											<span
+												class={[
+													'inline-flex rounded-full px-2 py-0.5 text-[9.5px] font-bold tracking-[0.08em] uppercase',
+													canal[block.tag].chip
+												].join(' ')}
+											>
+												{block.tag}
+											</span>
+											<ul class="mt-2.5 space-y-2">
+												{#each block.items as item}
+													<li class="flex items-start gap-2.5">
+														<span class="mt-[7px] size-1.5 shrink-0 rounded-full bg-line-strong"
+														></span>
+														<p class="text-[13px] leading-relaxed text-foreground">{item}</p>
+													</li>
+												{/each}
+											</ul>
+										</div>
+									{:else if block.kind === 'lines'}
+										<div class="space-y-2 rounded-xl bg-card p-3.5">
+											{#each block.lines as line}
+												<div class="flex items-start gap-2.5">
+													<span
+														class={[
+															'mt-0.5 w-16 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[9.5px] font-bold tracking-[0.06em] uppercase',
+															line.who === 'vendeur'
+																? 'bg-foreground text-background'
+																: line.who === 'client'
+																	? 'bg-card2 text-muted-foreground'
+																	: 'bg-brand/10 text-brand'
+														].join(' ')}
+													>
+														{line.who === 'vendeur'
+															? 'Vous'
+															: line.who === 'client'
+																? 'Client'
+																: 'Note'}
+													</span>
+													<p
+														class={[
+															'text-[13px] leading-relaxed',
+															line.who === 'note' ? 'text-muted-foreground' : 'text-foreground'
+														].join(' ')}
+													>
+														{line.who === 'note' ? line.text : `« ${line.text} »`}
+													</p>
+												</div>
+											{/each}
+										</div>
+									{:else if block.kind === 'pairs'}
+										<div class="rounded-xl bg-card p-3.5">
+											{#if block.title}
+												<p class="text-[12.5px] font-semibold text-foreground">{block.title}</p>
+											{/if}
+											<div class="mt-2 space-y-2.5">
+												{#each block.pairs.filter((pair) => !pair.tag || pair.tag === modeTrame) as pair}
+													<div class="rounded-lg bg-card2 p-2.5">
+														<p class="text-[12.5px] font-semibold text-foreground">
+															« {pair.react} »
+														</p>
+														<p class="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+															→ {pair.reply}
+														</p>
+													</div>
+												{/each}
+											</div>
+										</div>
+									{:else if block.kind === 'args'}
+										<div class="rounded-xl bg-card p-3.5">
+											<div class="space-y-3">
+												{#each block.items as item}
+													<div>
+														<p class="text-[12.5px] font-semibold text-brand">{item.label}</p>
+														<p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
+															{item.text}
+														</p>
+													</div>
+												{/each}
+											</div>
+										</div>
+									{:else}
+										<p
+											class="rounded-xl bg-brand/10 px-3.5 py-3 text-[12px] leading-relaxed font-medium text-brand"
+										>
+											{block.text}
+										</p>
+									{/if}
+								{/each}
+							</div>
+						</section>
 					{/each}
 				</div>
-			</div>
+			{:else if tab === 'qualification'}
+				<div class="mt-4 space-y-3">
+					<p
+						class="rounded-xl bg-card2 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
+					>
+						Optimiser son temps est une des clés de la réussite. Mieux vaut qualifier un rendez-vous
+						que perdre une soirée. Les 6 critères sont obligatoires : s’il en manque un seul, il est
+						inutile de se déplacer.
+					</p>
+					{#each qualif as critere, i}
+						<div class="rounded-2xl bg-card2 p-4">
+							<div class="flex items-start gap-3">
+								<span
+									class="grid size-7 shrink-0 place-items-center rounded-xl bg-brand/10 text-[12px] font-bold text-brand"
+								>
+									{i + 1}
+								</span>
+								<div class="min-w-0">
+									<p class="text-[13.5px] font-semibold text-foreground">{critere.q}</p>
+									<p class="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+										{critere.detail}
+									</p>
+								</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<div class="mt-4 space-y-3">
+					<p
+						class="rounded-xl bg-card2 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
+					>
+						Objectif : glisser ces questions au fil de l’échange, sans effet interrogatoire, pour
+						qualifier le projet et le foyer. À poser avant la prise d’adresse.
+					</p>
+					{#each decouverte as point, i}
+						<div class="rounded-2xl bg-card2 p-4">
+							<div class="flex items-start gap-3">
+								<span
+									class="grid size-7 shrink-0 place-items-center rounded-xl bg-brand/10 text-[12px] font-bold text-brand tabular-nums"
+								>
+									{i + 1}
+								</span>
+								<div class="min-w-0">
+									<p class="text-[13.5px] font-semibold text-foreground">{point.point}</p>
+									<p class="mt-0.5 text-[11.5px] font-medium text-brand">{point.objectif}</p>
+									<p class="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
+										{point.formule}
+									</p>
+								</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		</CardContent>
 	</Card>
 </div>

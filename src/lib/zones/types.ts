@@ -10,6 +10,4 @@ export type Zone = {
 	color: string | null;
 	// Repasse la zone en vert une fois la dernière prospection vieille de 6 mois.
 	greenWhenOld: boolean;
-	// Commerciaux affectés à la zone (ids Convex users), au moins un.
-	commercialIds: string[];
 };

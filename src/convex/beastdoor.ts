@@ -4,6 +4,7 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { v } from 'convex/values';
 import { api, internal } from './_generated/api';
 import { getCurrentUser } from './permissions';
+import { isUserInScope, visibleAgencyIds } from './access';
 import type { Doc, Id } from './_generated/dataModel';
 
 // Endpoint public de synchronisation BeastDoor : avec `lastSyncAt: 0` il renvoie
@@ -38,7 +39,12 @@ type RawChange = Record<string, unknown>;
 // Upsert idempotent d'une porte importée dans les tables dédiées Harmony, liée
 // au `userId` de la ligne (poussé par l'app) ou au `fallbackUserId` pour les
 // lignes héritées (sans user_id). Ne touche jamais les tables métier principales.
-async function upsertPorte(ctx: any, porte: RawChange, fallbackUserId: any): Promise<void> {
+async function upsertPorte(
+	ctx: any,
+	porte: RawChange,
+	fallbackUserId: any,
+	fallbackAgencyId?: Id<'agences'>
+): Promise<void> {
 	const id = str(porte.id);
 	if (!id) return;
 	const userId = str(porte.user_id) ?? fallbackUserId;
@@ -63,7 +69,8 @@ async function upsertPorte(ctx: any, porte: RawChange, fallbackUserId: any): Pro
 		createdAt: num(porte.created_at) ?? Date.now(),
 		updatedAt: num(porte.updated_at) ?? Date.now(),
 		deletedAt: deleted,
-		userId
+		userId,
+		agencyId: str(porte.agency_id) ?? fallbackAgencyId
 	};
 	if (existing) {
 		await ctx.db.patch(existing._id, payload);
@@ -72,7 +79,12 @@ async function upsertPorte(ctx: any, porte: RawChange, fallbackUserId: any): Pro
 	}
 }
 
-async function upsertVisite(ctx: any, visite: RawChange, fallbackUserId: any): Promise<void> {
+async function upsertVisite(
+	ctx: any,
+	visite: RawChange,
+	fallbackUserId: any,
+	fallbackAgencyId?: Id<'agences'>
+): Promise<void> {
 	const id = str(visite.id);
 	if (!id) return;
 	const userId = str(visite.user_id) ?? fallbackUserId;
@@ -97,7 +109,8 @@ async function upsertVisite(ctx: any, visite: RawChange, fallbackUserId: any): P
 		createdAt: num(visite.created_at) ?? Date.now(),
 		updatedAt: num(visite.updated_at) ?? Date.now(),
 		deletedAt: num(visite.deleted_at),
-		userId
+		userId,
+		agencyId: str(visite.agency_id) ?? fallbackAgencyId
 	};
 	if (existing) {
 		await ctx.db.patch(existing._id, payload);
@@ -152,8 +165,8 @@ export const upsertPortes = mutation({
 		if (!pierre) {
 			throw new Error(`Employé « ${PIERRE_FIRST_NAME} ${PIERRE_LAST_NAME} » introuvable.`);
 		}
-		for (const p of args.portes) await upsertPorte(ctx, p, pierre._id);
-		for (const v of args.visites) await upsertVisite(ctx, v, pierre._id);
+		for (const p of args.portes) await upsertPorte(ctx, p, pierre._id, pierre.agencyId);
+		for (const v of args.visites) await upsertVisite(ctx, v, pierre._id, pierre.agencyId);
 		for (const g of args.gmsStats) await upsertGmsStat(ctx, g, pierre._id);
 		return {
 			portes: args.portes.length,
@@ -214,10 +227,8 @@ export const importPortes = action({
 	}
 });
 
-// Query : portes + visites associées aux employés demandés (personIds). L'accès est
-// filtré côté front par rôle (managers → équipe, commercial → ses propres lignes).
-// Sans `personIds`, on cible la personne à qui les données sont importées (Pierre
-// Torres) — comportement historique de la page Bilan.
+// Carte et bilan partagés par agence par défaut. Un responsable peut passer un
+// `personIds` précis pour consulter le bilan individuel d'un membre.
 //
 // COÛT : cette query est souscrite par la page Bilan, donc ré-exécutée à CHAQUE
 // écriture sur les tables de prospection. Sans `from`/`to`, elle relisait toute
@@ -232,20 +243,35 @@ export const list = query({
 		to: v.optional(v.string())
 	},
 	handler: async (ctx, args) => {
-		// Connexion requise.
-		await getCurrentUser(ctx);
+		const user = await getCurrentUser(ctx);
+		const scope = await visibleAgencyIds(ctx, user);
+		const personneDemandee = [...new Set(args.personIds ?? [])];
+		let targetUserIds: Id<'users'>[] = [];
+		const teamWide = personneDemandee.length === 0;
 
-		// Par défaut, on cible la personne à qui les données sont importées
-		// (Pierre Torres). Un manager peut passer des `personIds` explicites
-		// (« Tous » = toute l'équipe, ou un seul membre).
-		let targetUserIds = args.personIds ?? [];
-		if (targetUserIds.length === 0) {
-			const users = await ctx.db.query('users').collect();
-			const pierre = users.find(
-				(u) => u.firstName === PIERRE_FIRST_NAME && u.lastName === PIERRE_LAST_NAME
-			);
-			// Si Pierre n'existe pas encore (import jamais fait), on renvoie vide.
-			if (pierre) targetUserIds = [pierre._id];
+		if (teamWide) {
+			const agencyIds =
+				scope === null
+					? (await ctx.db.query('agences').collect()).map((agency) => agency._id)
+					: [...scope];
+			const users = (
+				await Promise.all(
+					agencyIds.map((agencyId) =>
+						ctx.db
+							.query('users')
+							.withIndex('by_agency', (q) => q.eq('agencyId', agencyId))
+							.collect()
+					)
+				)
+			).flat();
+			targetUserIds = users
+				.filter((person) => person.statut !== 'viré')
+				.map((person) => person._id);
+		} else {
+			for (const personId of personneDemandee) {
+				if (!(await isUserInScope(ctx, user, personId))) throw new Error('Non autorisé.');
+				targetUserIds.push(personId);
+			}
 		}
 		if (targetUserIds.length === 0) return { portes: [], visites: [], gmsStats: [] };
 
@@ -259,47 +285,115 @@ export const list = query({
 		const usePeriod = Boolean(fromISO && toISO);
 		const fromTs = usePeriod ? Date.parse(fromISO as string) : 0;
 		const toTs = usePeriod ? Date.parse(toISO as string) : 0;
-		for (const targetUserId of targetUserIds) {
+		if (teamWide) {
+			const agencyIds =
+				scope === null
+					? (await ctx.db.query('agences').collect()).map((agency) => agency._id)
+					: [...scope];
+			const visitPages = await Promise.all(
+				agencyIds.map((agencyId) =>
+					usePeriod
+						? ctx.db
+								.query('visitesBeastdoor')
+								.withIndex('by_agency_visited', (q) =>
+									q.eq('agencyId', agencyId).gte('visitedAt', fromTs).lt('visitedAt', toTs)
+								)
+								.collect()
+						: ctx.db
+								.query('visitesBeastdoor')
+								.withIndex('by_agency', (q) => q.eq('agencyId', agencyId))
+								.collect()
+				)
+			);
+			visites.push(...visitPages.flat());
 			if (usePeriod) {
-				// Visites de la période affichée uniquement (index userId+visitedAt).
+				const addressIds = [...new Set(visites.map((visite) => visite.addressId))];
+				const touchedDoors = await Promise.all(
+					addressIds.map((addressId) =>
+						ctx.db
+							.query('portesBeastdoor')
+							.withIndex('by_doc_id', (q) => q.eq('id', addressId))
+							.first()
+					)
+				);
+				portes.push(
+					...touchedDoors.filter((door): door is NonNullable<typeof door> => door !== null)
+				);
+			} else {
+				const doorPages = await Promise.all(
+					agencyIds.map((agencyId) =>
+						ctx.db
+							.query('portesBeastdoor')
+							.withIndex('by_agency', (q) => q.eq('agencyId', agencyId))
+							.collect()
+					)
+				);
+				portes.push(...doorPages.flat());
+			}
+			for (const targetUserId of targetUserIds) {
+				gmsStats.push(
+					...(usePeriod
+						? await ctx.db
+								.query('gmsStatsBeastdoor')
+								.withIndex('by_user_date', (q) =>
+									q
+										.eq('userId', targetUserId)
+										.gte('date', fromISO as string)
+										.lt('date', toISO as string)
+								)
+								.collect()
+						: await ctx.db
+								.query('gmsStatsBeastdoor')
+								.withIndex('by_user', (q) => q.eq('userId', targetUserId))
+								.collect())
+				);
+			}
+		} else {
+			for (const targetUserId of targetUserIds) {
+				if (usePeriod) {
+					// Visites de la période affichée uniquement (index userId+visitedAt).
+					visites.push(
+						...(await ctx.db
+							.query('visitesBeastdoor')
+							.withIndex('by_user_visited', (q) =>
+								q.eq('userId', targetUserId).gte('visitedAt', fromTs).lt('visitedAt', toTs)
+							)
+							.collect())
+					);
+					// Compteurs GMS de la période (index userId+date).
+					gmsStats.push(
+						...(await ctx.db
+							.query('gmsStatsBeastdoor')
+							.withIndex('by_user_date', (q) =>
+								q
+									.eq('userId', targetUserId)
+									.gte('date', fromISO as string)
+									.lt('date', toISO as string)
+							)
+							.collect())
+					);
+					continue;
+				}
+				// Sans période (appel historique) : tout l'historique de la personne.
+				portes.push(
+					...(await ctx.db
+						.query('portesBeastdoor')
+						.withIndex('by_user', (q) => q.eq('userId', targetUserId))
+						.collect())
+				);
 				visites.push(
 					...(await ctx.db
 						.query('visitesBeastdoor')
-						.withIndex('by_user_visited', (q) =>
-							q.eq('userId', targetUserId).gte('visitedAt', fromTs).lt('visitedAt', toTs)
-						)
+						.withIndex('by_user', (q) => q.eq('userId', targetUserId))
 						.collect())
 				);
-				// Compteurs GMS de la période (index userId+date).
 				gmsStats.push(
 					...(await ctx.db
 						.query('gmsStatsBeastdoor')
-						.withIndex('by_user_date', (q) =>
-							q.eq('userId', targetUserId).gte('date', fromISO as string).lt('date', toISO as string)
-						)
+						.withIndex('by_user', (q) => q.eq('userId', targetUserId))
 						.collect())
 				);
-				continue;
 			}
-			// Sans période (appel historique) : tout l'historique de la personne.
-			portes.push(
-				...(await ctx.db
-					.query('portesBeastdoor')
-					.withIndex('by_user', (q) => q.eq('userId', targetUserId))
-					.collect())
-			);
-			visites.push(
-				...(await ctx.db
-					.query('visitesBeastdoor')
-					.withIndex('by_user', (q) => q.eq('userId', targetUserId))
-					.collect())
-			);
-			gmsStats.push(
-				...(await ctx.db
-					.query('gmsStatsBeastdoor')
-					.withIndex('by_user', (q) => q.eq('userId', targetUserId))
-					.collect())
-			);
 		}
 		if (usePeriod) {
 			// La carte et les compteurs ne s'appuient que sur les portes touchées
@@ -447,6 +541,7 @@ export const upsertBeastdoorChange = mutation({
 		const isShared = SHARED_ENTITY_TYPES.has(entityType);
 		const isManager = await isDoorManager(user?.role);
 		const agencyId = user?.agencyId as (Id<'agences'> | undefined) | undefined;
+		const agencyScope = isShared ? await visibleAgencyIds(ctx, user) : null;
 		const cleaned = stripNulls(payload as Record<string, unknown>);
 		// Champs internes Convex de l'ancien backend : jamais stockés ici.
 		delete cleaned['_id'];
@@ -454,20 +549,25 @@ export const upsertBeastdoorChange = mutation({
 		// Compteurs quotidiens : clé métier (utilisateur, date). Sinon le `id`
 		// (égal à la date) ferait collision entre collègues.
 		const isDailyStat = DAILY_STAT_ENTITY_TYPES.has(entityType);
-		const statDate = isDailyStat
-			? (str(cleaned.date) ?? str(cleaned.id) ?? entityId)
-			: entityId;
+		const statDate = isDailyStat ? (str(cleaned.date) ?? str(cleaned.id) ?? entityId) : entityId;
 		const existing = isDailyStat
 			? await db
 					.query(table)
-					.withIndex('by_user_date', (q: any) =>
-						q.eq('userId', userId).eq('date', statDate)
-					)
+					.withIndex('by_user_date', (q: any) => q.eq('userId', userId).eq('date', statDate))
 					.first()
 			: await db
 					.query(table)
 					.withIndex('by_doc_id', (q: any) => q.eq('id', entityId))
 					.first();
+		if (isShared) {
+			if (existing?.agencyId) {
+				if (agencyScope !== null && !agencyScope.has(existing.agencyId)) {
+					throw new Error('Données de prospection hors du périmètre de ton équipe.');
+				}
+			} else if (!agencyId) {
+				throw new Error('Ton compte doit être rattaché à une agence pour partager cette donnée.');
+			}
+		}
 		if (operation === 'delete') {
 			// Règle « qui a créé peut supprimer » : seule la personne qui a créé la
 			// porte / l'état peut la supprimer (les managers de la carte passent).
@@ -494,7 +594,7 @@ export const upsertBeastdoorChange = mutation({
 		// Le `date` est la clé métier des compteurs quotidiens : on le garantit
 		// même si l'app n'envoie que son `id` (= la date).
 		if (isDailyStat) doc.date = statDate;
-		if (isShared) doc.agencyId = agencyId;
+		if (isShared) doc.agencyId = existing?.agencyId ?? agencyId;
 		// Estampille `updatedAt` à l'heure du serveur (au moins celle de l'appareil) :
 		// garantit que la ligne progresse avec l'horloge serveur, donc que le pull
 		// incrémental des autres appareils (`updatedAt >= lastSyncAt`) la retrouvera
@@ -524,9 +624,7 @@ export const upsertBeastdoorChange = mutation({
 		if (entityType === 'doorAddresses') {
 			const status = str(doc.status);
 			if (status && AFTER_RDV_DOWNGRADE_STATUSES.has(status)) {
-				const isCreator = Boolean(
-					existing && existing.userId && existing.userId === userId
-				);
+				const isCreator = Boolean(existing && existing.userId && existing.userId === userId);
 				if (!isManager && !isCreator && (await doorHasRdv(db, entityId))) {
 					throw new Error(
 						'RDV déjà pris sur cette porte : seuls son créateur ou un manager peuvent la modifier.'
@@ -539,10 +637,7 @@ export const upsertBeastdoorChange = mutation({
 		} else {
 			// Identifie clairement le créateur (portes partagées de l'agence).
 			if (entityType === 'doorAddresses') {
-				const name = [user?.firstName, user?.lastName]
-					.filter(Boolean)
-					.join(' ')
-					.trim();
+				const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
 				if (name) doc.createdByName = name;
 			}
 			await db.insert(table, doc as any);
@@ -565,30 +660,41 @@ async function doorHasRdv(db: any, addressId: string): Promise<boolean> {
 		.query('doorAppointmentsBeastdoor')
 		.withIndex('by_address', (q: any) => q.eq('addressId', addressId))
 		.take(8);
-	const activeAppointment = (appointments as { deletedAt?: number }[]).some(
-		(a) => !a.deletedAt
-	);
+	const activeAppointment = (appointments as { deletedAt?: number }[]).some((a) => !a.deletedAt);
 	const visits = await db
 		.query('visitesBeastdoor')
-		.withIndex('by_address_status', (q: any) =>
-			q.eq('addressId', addressId).eq('status', 'rdv')
-		)
+		.withIndex('by_address_status', (q: any) => q.eq('addressId', addressId).eq('status', 'rdv'))
 		.take(8);
 	const activeRdvVisit = (visits as { deletedAt?: number }[]).some((v) => !v.deletedAt);
 	return Boolean(doorRdv || activeAppointment || activeRdvVisit);
 }
 
 // Statuts « rétrogrades » qu'on n'autorise pas à poser sur une porte qui a
-// déjà pris RDV, sauf créateur/manager : catalogue (etude), traité (refus),
-// non présent (non_present).
-const AFTER_RDV_DOWNGRADE_STATUSES = new Set(['etude', 'refus', 'non_present']);
+// déjà pris RDV, sauf créateur/manager : catalogue, traité, ou non présent.
+const AFTER_RDV_DOWNGRADE_STATUSES = new Set([
+	'question_posee',
+	'etude',
+	'refus',
+	'refus_question',
+	'refus_avec_question',
+	'refus_questionne',
+	'question',
+	'traite_question',
+	'traite_avec_question',
+	'traité_avec_question',
+	'non_present'
+]);
 
 // Rôles autorisés à gérer les portes des collègues (supprimer / déverrouiller
 // l'état après RDV). Aligné sur les managers de la carte.
 function isDoorManager(role: unknown): boolean {
-	return ['administrateur', "directeur de zone", "directeur d'agence", 'animateur', 'animateur de zone'].includes(
-		String(role ?? '')
-	);
+	return [
+		'administrateur',
+		'directeur de zone',
+		"directeur d'agence",
+		'animateur',
+		'animateur de zone'
+	].includes(String(role ?? ''));
 }
 
 // Pull des changements pour l'utilisateur connecté : renvoie les 7 entités au
@@ -614,19 +720,21 @@ export const listBeastdoorChanges = query({
 			// (index userId/agencyId + updatedAt). Avant, chaque synchro relisait
 			// TOUT le jeu de données de l'agence (≈ 2 400 documents, 1,8 Mo) pour
 			// n'en renvoyer qu'une poignée.
-			const docs = (isShared && agencyId
-				? await db
-						.query(table)
-						.withIndex('by_agency_updated', (q: any) =>
-							q.eq('agencyId', agencyId).gte('updatedAt', lastSyncAt)
-						)
-						.collect()
-				: await db
-						.query(table)
-						.withIndex('by_user_updated', (q: any) =>
-							q.eq('userId', userId).gte('updatedAt', lastSyncAt)
-						)
-						.collect()) as RawChange[];
+			const docs = (
+				isShared && agencyId
+					? await db
+							.query(table)
+							.withIndex('by_agency_updated', (q: any) =>
+								q.eq('agencyId', agencyId).gte('updatedAt', lastSyncAt)
+							)
+							.collect()
+					: await db
+							.query(table)
+							.withIndex('by_user_updated', (q: any) =>
+								q.eq('userId', userId).gte('updatedAt', lastSyncAt)
+							)
+							.collect()
+			) as RawChange[];
 			result[entityType] = docs
 				.filter((d) => (num(d.updatedAt) ?? 0) >= lastSyncAt)
 				.map((d) => toSnake(d));
@@ -788,10 +896,7 @@ export const upsertPorteDirect = httpAction(async (ctx, request) => {
 	let body: Record<string, unknown> | null = null;
 	try {
 		const parsed = await request.json();
-		body =
-			parsed && typeof parsed === 'object'
-				? (parsed as Record<string, unknown>)
-				: null;
+		body = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
 	} catch {
 		body = null;
 	}

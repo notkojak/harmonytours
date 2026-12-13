@@ -38,7 +38,8 @@ export type VisiteRow = {
 
 // Statuts porte à porte (messages de l'app BeastDoor).
 export type DoorStatus =
-	| 'refus' // Traité
+	| 'refus' // Traitées
+	| 'refus_question' // Questions posées
 	| 'non_present' // Non présent
 	| 'etude' // Catalogue
 	| 'deballe' // Déballe
@@ -48,7 +49,8 @@ export type DoorStatus =
 	| 'vente_echouee'; // Vente annulée
 
 const STATUS_LABELS: Record<string, string> = {
-	refus: 'Traité',
+	refus: 'Traitées',
+	refus_question: 'Questions posées',
 	non_present: 'Non présent',
 	etude: 'Catalogue',
 	deballe: 'Déballe',
@@ -67,6 +69,7 @@ const STATUS_LABELS: Record<string, string> = {
 // seulement « neutre / ça avance / c'est gagné / c'est perdu ».
 const STATUS_COLORS: Record<string, { dot: string; badge: string }> = {
 	refus: { dot: 'bg-destructive', badge: 'bg-destructive/15 text-destructive' },
+	refus_question: { dot: 'bg-amber-500', badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
 	non_present: { dot: 'bg-ink-mute', badge: 'bg-glass-3 text-ink-mute' },
 	etude: { dot: 'bg-brand/40', badge: 'bg-brand/10 text-brand' },
 	deballe: { dot: 'bg-brand/60', badge: 'bg-brand/12 text-brand' },
@@ -84,6 +87,7 @@ const STATUS_COLORS: Record<string, { dot: string; badge: string }> = {
 // gris. Le gris reste lisible sur le fond sombre comme sur le fond clair.
 const STATUS_PIN: Record<string, string> = {
 	refus: '#cf2e2e', // rouge de la charte
+	refus_question: '#d28a16', // ambre
 	non_present: '#8a8a8a', // gris
 	etude: '#9ad8e0', // bleu très pâle
 	deballe: '#5cbfcc', // bleu clair
@@ -95,6 +99,7 @@ const STATUS_PIN: Record<string, string> = {
 
 const STATUS_RGB: Record<string, string> = {
 	refus: 'rgba(207,46,46,0.85)',
+	refus_question: 'rgba(210,138,22,0.9)',
 	non_present: 'rgba(138,138,138,0.85)',
 	etude: 'rgba(154,216,224,0.85)',
 	deballe: 'rgba(92,191,204,0.9)',
@@ -104,110 +109,99 @@ const STATUS_RGB: Record<string, string> = {
 	vente_echouee: 'rgba(224,133,133,0.9)'
 };
 
+const QUESTION_TREATED_ALIASES = new Set([
+	'question_posee',
+	'question',
+	'refus_avec_question',
+	'refus_questionne',
+	'traité avec question',
+	'traite_question',
+	'traite_avec_question',
+	'traité_avec_question'
+]);
+
+export function normalizeDoorStatus(status: string | null | undefined): string | null {
+	if (!status) return null;
+	return QUESTION_TREATED_ALIASES.has(status) ? 'refus_question' : status;
+}
+
 export function doorStatusLabel(status: string | null | undefined): string {
-	if (!status) return '—';
-	return STATUS_LABELS[status] ?? status;
+	const normalized = normalizeDoorStatus(status);
+	if (!normalized) return '—';
+	return STATUS_LABELS[normalized] ?? normalized;
 }
 
 export function doorStatusDot(status: string | null | undefined): string {
-	if (!status) return 'bg-glass-3';
-	return STATUS_COLORS[status]?.dot ?? 'bg-glass-3';
+	const normalized = normalizeDoorStatus(status);
+	if (!normalized) return 'bg-glass-3';
+	return STATUS_COLORS[normalized]?.dot ?? 'bg-glass-3';
 }
 
 export function doorStatusBadge(status: string | null | undefined): string {
-	if (!status) return 'bg-glass-3 text-foreground';
-	return STATUS_COLORS[status]?.badge ?? 'bg-glass-3 text-foreground';
+	const normalized = normalizeDoorStatus(status);
+	if (!normalized) return 'bg-glass-3 text-foreground';
+	return STATUS_COLORS[normalized]?.badge ?? 'bg-glass-3 text-foreground';
 }
 
 export function doorStatusPin(status: string | null | undefined): string {
-	if (!status) return '#8a8a8a';
-	return STATUS_PIN[status] ?? '#8a8a8a';
+	const normalized = normalizeDoorStatus(status);
+	if (!normalized) return '#8a8a8a';
+	return STATUS_PIN[normalized] ?? '#8a8a8a';
 }
 
 export function doorStatusRgb(status: string | null | undefined): string {
-	if (!status) return 'rgba(138,138,138,0.85)';
-	return STATUS_RGB[status] ?? 'rgba(138,138,138,0.85)';
+	const normalized = normalizeDoorStatus(status);
+	if (!normalized) return 'rgba(138,138,138,0.85)';
+	return STATUS_RGB[normalized] ?? 'rgba(138,138,138,0.85)';
 }
 
 // Ordre d'affichage des lignes du bilan tap (même logique que le mobile).
 // `key` = clé de l'agrégat (camelCase dans BilanStats / JourStat) ;
 // `status` = statut BeastDoor (snake_case), utilisé pour le filtre et la couleur.
 export const PIPELINE_ORDER: { key: string; status: string | null; label: string }[] = [
-	{ key: 'portesSonnees', status: null, label: 'Portes sonnées' },
-	{ key: 'nonPresent', status: 'non_present', label: 'Non présent' },
-	{ key: 'refus', status: 'refus', label: 'Traité' },
+	{ key: 'refus', status: 'refus', label: 'Traitées' },
+	{ key: 'refusQuestion', status: 'refus_question', label: 'Questions posées' },
 	{ key: 'rdv', status: 'rdv', label: 'RDV' },
 	{ key: 'contact', status: 'contact', label: 'Contact' }
 ];
 
 export type JourStat = {
 	date: string; // 'YYYY-MM-DD'
-	sonnees: number;
-	nonPresent: number;
 	refus: number;
+	refusQuestion: number;
 	rdv: number;
 	contact: number;
-	deballe: number;
-	vente: number;
-	etude: number;
-	venteEchouee: number;
-	caCents: number;
 };
 
 export type BilanStats = {
-	portesSonnees: number;
-	nonPresent: number;
 	refus: number;
+	refusQuestion: number;
 	rdv: number;
 	contact: number;
-	deballe: number;
-	vente: number;
-	etude: number;
-	venteEchouee: number;
-	caCents: number;
 };
 
 export function emptyBilan(): BilanStats {
 	return {
-		portesSonnees: 0,
-		nonPresent: 0,
 		refus: 0,
+		refusQuestion: 0,
 		rdv: 0,
-		contact: 0,
-		deballe: 0,
-		vente: 0,
-		etude: 0,
-		venteEchouee: 0,
-		caCents: 0
+		contact: 0
 	};
 }
 
-function addStatus(b: BilanStats, status: string | null | undefined, ca?: number) {
-	switch (status) {
-		case 'non_present':
-			b.nonPresent++;
-			break;
+function addStatus(b: BilanStats, status: string | null | undefined) {
+	switch (normalizeDoorStatus(status)) {
 		case 'refus':
 			b.refus++;
+			break;
+		case 'refus_question':
+			b.refusQuestion++;
 			break;
 		case 'rdv':
 			b.rdv++;
 			break;
 		case 'contact':
 			b.contact++;
-			break;
-		case 'deballe':
-			b.deballe++;
-			break;
-		case 'vente':
-			b.vente++;
-			b.caCents += ca ?? 0;
-			break;
-		case 'etude':
-			b.etude++;
-			break;
-		case 'vente_echouee':
-			b.venteEchouee++;
 			break;
 	}
 }
@@ -225,10 +219,9 @@ export function bilanSurPeriode(
 		if (v.visitedAt < start || v.visitedAt >= end) continue;
 		if (v.deletedAt != null) continue;
 		// Les visites GMS (source = 'gms') sont comptées dans le bilan GMS
-		// séparé, pas dans les portes sonnées (même règle que l'app mobile).
+		// séparé, pas dans les résultats porte-à-porte.
 		if (v.source === 'gms') continue;
-		b.portesSonnees++;
-		addStatus(b, v.status, v.revenueCents ?? 0);
+		addStatus(b, v.status);
 	}
 	return b;
 }
@@ -254,45 +247,25 @@ export function detailParJour(
 		if (!stat) {
 			stat = {
 				date: '',
-				sonnees: 0,
-				nonPresent: 0,
 				refus: 0,
+				refusQuestion: 0,
 				rdv: 0,
-				contact: 0,
-				deballe: 0,
-				vente: 0,
-				etude: 0,
-				venteEchouee: 0,
-				caCents: 0
+				contact: 0
 			};
 			row.set(day, stat);
 		}
-		stat.sonnees++;
-		switch (v.status) {
-			case 'non_present':
-				stat.nonPresent++;
-				break;
+		switch (normalizeDoorStatus(v.status)) {
 			case 'refus':
 				stat.refus++;
+				break;
+			case 'refus_question':
+				stat.refusQuestion++;
 				break;
 			case 'rdv':
 				stat.rdv++;
 				break;
 			case 'contact':
 				stat.contact++;
-				break;
-			case 'deballe':
-				stat.deballe++;
-				break;
-			case 'vente':
-				stat.vente++;
-				stat.caCents += v.revenueCents ?? 0;
-				break;
-			case 'etude':
-				stat.etude++;
-				break;
-			case 'vente_echouee':
-				stat.venteEchouee++;
 				break;
 		}
 	}
@@ -302,16 +275,10 @@ export function detailParJour(
 		const stat = row.get(d.getDate());
 		out.push({
 			date: d.toISOString().slice(0, 10),
-			sonnees: stat?.sonnees ?? 0,
-			nonPresent: stat?.nonPresent ?? 0,
 			refus: stat?.refus ?? 0,
+			refusQuestion: stat?.refusQuestion ?? 0,
 			rdv: stat?.rdv ?? 0,
-			contact: stat?.contact ?? 0,
-			deballe: stat?.deballe ?? 0,
-			vente: stat?.vente ?? 0,
-			etude: stat?.etude ?? 0,
-			venteEchouee: stat?.venteEchouee ?? 0,
-			caCents: stat?.caCents ?? 0
+			contact: stat?.contact ?? 0
 		});
 		d.setDate(d.getDate() + 1);
 		cursor = d.getTime();
@@ -379,26 +346,18 @@ export type GmsStatRow = {
 };
 
 export type GmsBilan = {
-	salutation: number;
-	flyer: number;
 	question: number;
-	// Dérivés des visites GMS (source = 'gms') : catalogues envoyés, contacts, RDV.
-	catalogues: number;
 	contact: number;
 	rdv: number;
 };
 
 export function emptyGms(): GmsBilan {
-	return { salutation: 0, flyer: 0, question: 0, catalogues: 0, contact: 0, rdv: 0 };
+	return { question: 0, contact: 0, rdv: 0 };
 }
 
-// Agrège les stats GMS de la période [startISO, endISOExclusive[. Les compteurs
-// quotidiens (salutation/flyer/question, ainsi que contact/rdv tapés sur l'écran
-// GMS de l'app) sont sommés jour par jour ; catalogues / contact / rdv
-// proviennent en plus des visites marquées source 'gms' (études menées sur la
-// carte, qui n'incrémentent pas les compteurs « Contact » / « RDV »).
-// Sans les compteurs, la ligne « RDV » du bilan GMS resterait à 0 alors que
-// l'écran GMS du téléphone en affiche.
+// Agrège les résultats GMS de la période [startISO, endISOExclusive[. Les
+// questions / contacts / RDV des compteurs journaliers sont additionnés aux
+// visites GMS marquées comme contact ou RDV.
 export function bilangmsSurPeriode(
 	gmsDaily: GmsStatRow[],
 	visites: VisiteRow[],
@@ -413,8 +372,6 @@ export function bilangmsSurPeriode(
 		const t = Date.parse(g.date);
 		if (t < start || t >= end) continue;
 		if (g.deletedAt != null) continue;
-		b.salutation += g.salutation;
-		b.flyer += g.flyer;
 		b.question += g.question;
 		b.contact += g.contact ?? 0;
 		b.rdv += g.rdv ?? 0;
@@ -424,9 +381,6 @@ export function bilangmsSurPeriode(
 		if (v.visitedAt < start || v.visitedAt >= end) continue;
 		if (v.deletedAt != null) continue;
 		switch (v.status) {
-			case 'etude':
-				b.catalogues++;
-				break;
 			case 'contact':
 				b.contact++;
 				break;

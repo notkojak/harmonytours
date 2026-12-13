@@ -5,8 +5,6 @@
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card/index.js';
 	import BlockingDossiers from '$lib/components/dashboard/blocking-dossiers.svelte';
-	import ContactsWeek from '$lib/components/dashboard/contacts-week.svelte';
-	import DayCalendar from '$lib/components/dashboard/day-calendar.svelte';
 	import DashboardHero from '$lib/components/dashboard/dashboard-hero.svelte';
 	import ObjectivesDialog from '$lib/components/ObjectivesDialog.svelte';
 	import TeamMembersTable from '$lib/components/dashboard/team-members-table.svelte';
@@ -47,22 +45,24 @@
 	let objectifsOpen = $state(false);
 </script>
 
-<div class="space-y-5">
+<div class="space-y-4">
 	<!-- Accueil du jour : présentation + météo horaire -->
-	<DashboardHero />
+	<DashboardHero date={statsPeriod.date} />
 
 	<!-- Dossiers bloquants (carte masquée si aucun dossier en erreur) -->
 	<BlockingDossiers />
 
 	<!-- Statistiques : pleine largeur -->
-	<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+	<Card
+		class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]"
+	>
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
-				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/']}</span>
 					Tableau de bord
 				</CardTitle>
-				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
+				<p class="mt-1 pl-6 text-[12px] font-medium text-muted-foreground">
 					{statsTitle}
 				</p>
 			</div>
@@ -85,12 +85,6 @@
 
 	<!-- Zone de prospection en cours : mini carte pleine largeur -->
 	<ZonePreview />
-
-	<!-- Planning du jour + contacts à rappeler : côte à côte -->
-	<div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-		<DayCalendar date={statsPeriod.date} />
-		<ContactsWeek />
-	</div>
 
 	<!-- Ventes du mois : pleine largeur -->
 	<VentesList />

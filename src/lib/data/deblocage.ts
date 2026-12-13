@@ -1,34 +1,35 @@
-// DÉBLOCAGE D'UNE POSE — le regroupement présenté au client est complet.
+// DÉBLOCAGE D'UNE POSE — une place du regroupement est gardée pour le client.
 //
-// Aucune remise ne se décide seul chez le client : quand toutes les places du
-// regroupement sont prises, on appelle le responsable des poses, il ouvre une
-// place et dicte un code. Le taux de remise est porté par le code lui-même :
-// le responsable ajoute 10 ou 20 à la fin de « 9FVR ».
+// Aucune remise ne se décide seul chez le client : quand les places du
+// regroupement sont prises, on appelle le gestionnaire de planning, il ouvre
+// une place et dicte son code. Le code « MP2509 » ouvre la place avec la remise
+// maximale.
 
-/** Le responsable qu'on appelle quand le regroupement est complet. */
+/** Le gestionnaire de planning qu'on appelle pour ouvrir la place. */
 export const RESPONSABLE_POSES = {
 	nom: 'Yannick Sahli',
-	role: 'Responsable des poses',
+	role: 'Gestionnaire de planning',
 	tel: '06 59 99 35 80',
 	telLien: 'tel:+33659993580'
 };
 
-/** Base du code de déblocage (fictif) : le responsable y ajoute le taux. */
-export const CODE_DEBLOCAGE = '9FVR';
+/** Code de déblocage (fictif) dicté par le gestionnaire de planning. */
+export const CODE_DEBLOCAGE = 'MP2509';
 
 /** Plafond du geste : un déblocage ne peut jamais porter plus. */
 export const REMISE_MAX = 20;
 
+/** Remise accordée quand le code de déblocage est saisi. */
+export const REMISE_DEBLOCAGE = REMISE_MAX;
+
 /**
- * Taux de remise porté par le code saisi, ou null si le code n'est pas un code
+ * Taux de remise porté par le code saisi, ou null si le code n'est pas le code
  * de déblocage. Le code se dicte au téléphone : on ignore espaces, tirets et
- * casse, et le taux se lit dans les deux derniers chiffres.
+ * casse.
  */
 export function remiseDuCode(code: string): number | null {
 	const propre = code.replace(/[\s-]/g, '').toUpperCase();
-	if (!propre.startsWith(CODE_DEBLOCAGE)) return null;
-	const taux = Number(propre.slice(CODE_DEBLOCAGE.length));
-	return taux === 10 || taux === 20 ? taux : null;
+	return propre === CODE_DEBLOCAGE ? REMISE_DEBLOCAGE : null;
 }
 
 /**

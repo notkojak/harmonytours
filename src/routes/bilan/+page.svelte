@@ -6,20 +6,33 @@
 	import { api } from '../../convex/_generated/api.js';
 	import type { Id } from '../../convex/_generated/dataModel.js';
 	import type { Map as MapboxMap, GeoJSONSource } from 'mapbox-gl';
-	import type { Feature, Point } from 'geojson';
+	import type { Feature, Point, Polygon } from 'geojson';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card/index.js';
 	import { authState } from '$lib/auth-state.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
-	import { STYLE_URL, LIGHT_STYLE_URL, encreLibellesLieux } from '$lib/zones/colors.js';
+	import DoorStatusPin from '$lib/components/DoorStatusPin.svelte';
+	import {
+		appliquerEclairage3D,
+		CARTE_3D_PITCH,
+		CARTE_3D_STYLE_URL,
+		encreLibellesLieux,
+		zoneDisplayColor
+	} from '$lib/zones/colors.js';
 	import { getTheme } from '$lib/theme';
+	import {
+		PIN_PIXEL_RATIO,
+		PIN_STATUSES,
+		pinEmoji,
+		pinIconExpression,
+		pinImageData,
+		pinImageId
+	} from '$lib/door-pin.js';
 	import {
 		bilangmsSurPeriode,
 		bilanSurPeriode,
-		doorStatusBadge,
 		doorStatusLabel,
-		doorStatusPin,
-		fmtEuros,
 		firstDayOfMonth,
+		normalizeDoorStatus,
 		PIPELINE_ORDER,
 		type BilanStats,
 		type GmsBilan,
@@ -41,15 +54,24 @@
 		d.setDate(d.getDate() + days);
 		return isoOf(d);
 	}
+	function weekStartISO(iso: string): string {
+		const d = new Date(iso + 'T12:00:00');
+		d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+		return isoOf(d);
+	}
 	// --- Profil (rôle) et membres de l'équipe pour les onglets ---
 	const profile = useQuery(api.users.getProfile, () => (authState.isAuthenticated ? {} : 'skip'));
-	// L'admin, le directeur de zone et le directeur d'agence voient le bilan de
-	// leur équipe ; les autres rôles gardent le comportement historique.
+	// Les responsables voient les filtres par membre ; tous les profils ont une
+	// carte et un bilan terrain partagés à l'échelle de l'agence.
 	const isScopeAll = $derived(
 		!!profile.data &&
-			['administrateur', 'directeur de zone', "directeur d'agence"].includes(
-				profile.data.role ?? ''
-			)
+			[
+				'administrateur',
+				'directeur de zone',
+				'animateur de zone',
+				'animateur',
+				"directeur d'agence"
+			].includes(profile.data.role ?? '')
 	);
 	const people = useQuery(api.access.listPeople, () =>
 		authState.isAuthenticated && isScopeAll ? {} : 'skip'
@@ -58,8 +80,10 @@
 	// Onglet sélectionné : null = « Tous » (toute l'équipe), sinon l'id du membre.
 	let memberId = $state<Id<'users'> | null>(null);
 
-	// --- Sélecteur de période (mois courant par défaut) ---
+	// --- Sélecteur de période ---
 	let viewISO = $state(firstDayOfMonth(new Date())); // 'YYYY-MM-DD' (1er du mois)
+	type PeriodMode = 'day' | 'week' | 'month';
+	let periodMode = $state<PeriodMode>('day');
 	const monthLabel = $derived(
 		new Date(`${viewISO.slice(0, 7)}-01T12:00:00`).toLocaleDateString('fr-FR', {
 			month: 'long',
@@ -67,8 +91,10 @@
 		})
 	);
 
-	// Jour focusé (null = vue mois). Par défaut : vue jour (aujourd'hui).
+	// Jour d'ancrage : jour affiché ou semaine qui le contient.
 	let focusDay = $state<string | null>(isoOf(new Date()));
+	const weekStart = $derived(weekStartISO(focusDay ?? isoOf(new Date())));
+	const weekEndExclusive = $derived(dayAdd(weekStart, 7));
 
 	// Fin du mois (exclusive) : premier jour du mois suivant.
 	const monthEndExclusive = $derived(
@@ -79,13 +105,25 @@
 		})()
 	);
 
-	// Période affichée (mois ou jour focusé) — utilisée pour le bilan ET la carte.
-	const periodStart = $derived(focusDay ?? viewISO);
-	const periodEnd = $derived(focusDay ? dayAdd(focusDay, 1) : monthEndExclusive);
+	// Période affichée — utilisée pour le bilan, la carte et la requête Convex.
+	const periodStart = $derived(
+		periodMode === 'day'
+			? (focusDay ?? isoOf(new Date()))
+			: periodMode === 'week'
+				? weekStart
+				: viewISO
+	);
+	const periodEnd = $derived(
+		periodMode === 'day'
+			? dayAdd(periodStart, 1)
+			: periodMode === 'week'
+				? weekEndExclusive
+				: monthEndExclusive
+	);
 
 	// --- Données importées depuis BeastDoor (portes + visites) ---
-	// Admin / directeur de zone : « Tous » passe tous les ids de l'équipe, un
-	// onglet membre passe le sien ; les autres rôles ne passent rien (défaut).
+	// La carte est partagée sur l'agence par défaut ; les responsables peuvent
+	// passer une personne précise depuis les onglets pour consulter son activité.
 	// `from`/`to` bornent la lecture côté Convex à la période affichée : cette
 	// query est ré-exécutée à CHAQUE écriture de la prospection, donc relire tout
 	// l'historique (≈ 2 400 documents) à chaque fois coûtait cher (Database I/O).
@@ -100,28 +138,29 @@
 				: { from: periodStart, to: periodEnd }
 			: 'skip'
 	);
+	const zones = useQuery(api.zones.list, () => (authState.isAuthenticated ? {} : 'skip'));
 	const portes = $derived(data.data?.portes ?? []);
 	const visites = $derived(data.data?.visites ?? []);
 
-	// Libellé de la période affichée : le jour quand la vue « Jour » est active,
-	// sinon le mois.
+	// Libellé de la période affichée.
 	const periodLabel = $derived(
-		focusDay
-			? new Date(`${focusDay}T12:00:00`).toLocaleDateString('fr-FR', {
+		periodMode === 'day'
+			? new Date(`${periodStart}T12:00:00`).toLocaleDateString('fr-FR', {
 					weekday: 'short',
 					day: 'numeric',
 					month: 'long',
 					year: 'numeric'
 				})
-			: monthLabel
+			: periodMode === 'week'
+				? `${new Date(`${periodStart}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} – ${new Date(`${dayAdd(periodStart, 6)}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`
+				: monthLabel
 	);
 
-	// En vue « Jour » les flèches naviguent jour par jour ; en vue « Mois » elles
-	// changent de mois.
+	// Les flèches suivent la période active.
 	function prevPeriod() {
-		const d = new Date((focusDay ?? viewISO) + 'T12:00:00');
-		if (focusDay) {
-			d.setDate(d.getDate() - 1);
+		const d = new Date(periodStart + 'T12:00:00');
+		if (periodMode === 'day' || periodMode === 'week') {
+			d.setDate(d.getDate() - (periodMode === 'week' ? 7 : 1));
 			focusDay = isoOf(d);
 		} else {
 			d.setMonth(d.getMonth() - 1);
@@ -130,9 +169,9 @@
 		}
 	}
 	function nextPeriod() {
-		const d = new Date((focusDay ?? viewISO) + 'T12:00:00');
-		if (focusDay) {
-			d.setDate(d.getDate() + 1);
+		const d = new Date(periodStart + 'T12:00:00');
+		if (periodMode === 'day' || periodMode === 'week') {
+			d.setDate(d.getDate() + (periodMode === 'week' ? 7 : 1));
 			focusDay = isoOf(d);
 		} else {
 			d.setMonth(d.getMonth() + 1);
@@ -140,45 +179,52 @@
 			focusDay = null;
 		}
 	}
+	function selectPeriodMode(mode: PeriodMode) {
+		if (mode === 'month') {
+			viewISO = firstDayOfMonth(new Date(periodStart + 'T12:00:00'));
+			focusDay = null;
+		} else if (!focusDay) {
+			focusDay = isoOf(new Date());
+			viewISO = firstDayOfMonth(new Date(focusDay + 'T12:00:00'));
+		}
+		periodMode = mode;
+	}
 
 	// --- Agrégations ---
-	const bilanMois = $derived(bilanSurPeriode(visites, viewISO, monthEndExclusive));
-
-	// Bilan affiché : celui du mois ou de la journée focusée.
-	const currentBilan = $derived<BilanStats>(
-		focusDay ? bilanSurPeriode(visites, focusDay, dayAdd(focusDay, 1)) : bilanMois
-	);
+	const currentBilan = $derived<BilanStats>(bilanSurPeriode(visites, periodStart, periodEnd));
 
 	// --- Bilan GMS (séparé du bilan « portes ») ---
 	const gmsStats = $derived(data.data?.gmsStats ?? ([] as GmsStatRow[]));
-	const gmsMois = $derived(bilangmsSurPeriode(gmsStats, visites, viewISO, monthEndExclusive));
 	const currentGms = $derived<GmsBilan>(
-		focusDay ? bilangmsSurPeriode(gmsStats, visites, focusDay, dayAdd(focusDay, 1)) : gmsMois
+		bilangmsSurPeriode(gmsStats, visites, periodStart, periodEnd)
 	);
 
 	// Lignes du Bilan GMS.
+	// Chaque ligne porte le statut BeastDoor de son pin : même badge que le
+	// Bilan TAP et que la carte de l'appli mobile.
 	const gmsRows = $derived([
 		{
-			label: 'Salutation',
-			value: currentGms.salutation,
-			icon: '👋',
-			badge: 'bg-brand/12 text-brand'
+			label: 'Questions posées',
+			value: currentGms.question + currentGms.rdv + currentGms.contact,
+			status: 'refus_question'
 		},
-		{ label: 'RDV', value: currentGms.rdv, icon: '📅', badge: 'bg-brand/12 text-brand' },
-		{
-			label: 'Contact',
-			value: currentGms.contact,
-			icon: '🤝',
-			badge: 'bg-brand/12 text-brand'
-		}
+		{ label: 'RDV', value: currentGms.rdv, status: 'rdv' },
+		{ label: 'Contact', value: currentGms.contact, status: 'contact' }
 	]);
-	// Total des interactions GMS de la période : affiché en sous-titre de section.
-	const gmsTotal = $derived(currentGms.salutation + currentGms.rdv + currentGms.contact);
+	// Total GMS : questions posées, rendez-vous et contacts.
+	const gmsTotal = $derived(currentGms.question + currentGms.rdv + currentGms.contact);
+	const tapTotal = $derived(
+		currentBilan.refus + currentBilan.refusQuestion + currentBilan.rdv + currentBilan.contact
+	);
 
 	// Statut sélectionné pour filtrer la carte (null = tous).
 	let filterStatus = $state<string | null>(null);
 
 	// --- Carte Mapbox : points colorés par statut (comme la carte mobile) ---
+	// Fond 3D Standard, exactement comme l'appli mobile : relief, bâtiments en
+	// volume et caméra inclinée. L'éclairage suit le thème (jour / nuit), sans
+	// changer de style — donc sans perdre les calques des portes et des zones.
+
 	let container: HTMLDivElement | undefined = $state();
 	let map = $state<MapboxMap | null>(null);
 	let mapboxgl: any = null;
@@ -196,7 +242,10 @@
 			if (v.deletedAt != null || v.visitedAt < start || v.visitedAt >= end) continue;
 			const cur = map.get(v.addressId);
 			if (!cur || cur.visitedAt < v.visitedAt) {
-				map.set(v.addressId, { visitedAt: v.visitedAt, status: v.status ?? null });
+				map.set(v.addressId, {
+					visitedAt: v.visitedAt,
+					status: normalizeDoorStatus(v.status)
+				});
 			}
 		}
 		const statusByPorte = new Map<string, string | null>();
@@ -206,6 +255,7 @@
 
 	const porteFeatures = $derived<PorteFeature[]>(
 		portes
+			.filter((p) => !p.deletedAt)
 			.filter((p) => p.latitude != null && p.longitude != null)
 			// Seules les portes touchées pendant la période affichée (mois ou jour).
 			.filter((p) => porteStatusInPeriod.has(p.id))
@@ -219,63 +269,42 @@
 				}
 			}))
 	);
+	type TeamZoneFeature = Feature<Polygon, { name: string; color: string }>;
+	const teamZoneFeatures = $derived<TeamZoneFeature[]>(
+		(zones.data ?? []).map((zone) => ({
+			type: 'Feature',
+			properties: {
+				name: zone.name,
+				color: zoneDisplayColor({
+					color: zone.color,
+					greenWhenOld: zone.greenWhenOld,
+					lastProspected: zone.lastProspected ?? null
+				})
+			},
+			geometry: zone.geometry as Polygon
+		}))
+	);
 
 	function updateMap() {
 		if (!map) return;
+		const zoneSource = map.getSource('equipe-zones') as GeoJSONSource | undefined;
+		zoneSource?.setData({ type: 'FeatureCollection', features: teamZoneFeatures });
 		const src = map.getSource('portes') as GeoJSONSource | undefined;
-		if (!src) return;
-		src.setData({ type: 'FeatureCollection', features: porteFeatures });
+		src?.setData({ type: 'FeatureCollection', features: porteFeatures });
 		fitPortes(map);
 	}
 
-	function updateLayerColors() {
-		if (!map || !mapboxgl) return;
-		try {
-			if (map.getLayer('portes-fill')) {
-				map.setPaintProperty('portes-fill', 'circle-color', statusColorExpression());
-			}
-		} catch {
-			// ignoré
-		}
-	}
-
-	function statusColorExpression(): any {
-		return [
-			'match',
-			['get', 'status'],
-			'non_present',
-			doorStatusPin('non_present'),
-			'refus',
-			doorStatusPin('refus'),
-			'etude',
-			doorStatusPin('etude'),
-			'deballe',
-			doorStatusPin('deballe'),
-			'rdv',
-			doorStatusPin('rdv'),
-			'contact',
-			doorStatusPin('contact'),
-			'vente',
-			doorStatusPin('vente'),
-			'vente_echouee',
-			doorStatusPin('vente_echouee'),
-			'rgba(138,138,138,0.85)'
-		];
-	}
 
 	$effect(() => {
 		// Lecture explicite des dépendances (période / filtre / données) pour que
 		// Svelte trace bien le changement de période et mette à jour la carte.
 		const n = porteFeatures.length;
+		const zn = teamZoneFeatures.length;
 		const p = periodStart;
 		void n;
+		void zn;
 		void p;
 		if (map) updateMap();
-	});
-	$effect(() => {
-		const n = porteFeatures.length;
-		void n;
-		if (map) updateLayerColors();
 	});
 
 	function fitPortes(m: MapboxMap) {
@@ -287,7 +316,7 @@
 		const bounds = new mapboxgl.LngLatBounds();
 		for (const c of coords) bounds.extend(c);
 		try {
-			m.fitBounds(bounds, { padding: 46, duration: 200, maxZoom: 14 });
+			m.fitBounds(bounds, { padding: 46, duration: 200, maxZoom: 14, pitch: CARTE_3D_PITCH });
 		} catch {
 			// ignoré
 		}
@@ -314,9 +343,10 @@
 			mapboxgl.accessToken = token;
 			const m = new mapboxglModule.Map({
 				container: el,
-				style: getTheme() === 'light' ? LIGHT_STYLE_URL : STYLE_URL,
+				style: CARTE_3D_STYLE_URL,
 				center: [0.7171, 47.2777],
 				zoom: 11,
+				pitch: CARTE_3D_PITCH,
 				attributionControl: false
 			});
 			map = m;
@@ -326,6 +356,35 @@
 			function ensureLayers() {
 				if (disposed) return;
 				try {
+					if (!m.getSource('equipe-zones')) {
+						m.addSource('equipe-zones', {
+							type: 'geojson',
+							data: { type: 'FeatureCollection', features: [] }
+						});
+					}
+					if (!m.getLayer('equipe-zones-fill')) {
+						m.addLayer({
+							id: 'equipe-zones-fill',
+							type: 'fill',
+							source: 'equipe-zones',
+							paint: {
+								'fill-color': ['get', 'color'],
+								'fill-opacity': 0.1
+							}
+						});
+					}
+					if (!m.getLayer('equipe-zones-outline')) {
+						m.addLayer({
+							id: 'equipe-zones-outline',
+							type: 'line',
+							source: 'equipe-zones',
+							paint: {
+								'line-color': ['get', 'color'],
+								'line-width': 2,
+								'line-opacity': 0.85
+							}
+						});
+					}
 					if (!m.getSource('portes')) {
 						m.addSource('portes', {
 							type: 'geojson',
@@ -333,15 +392,25 @@
 						});
 					}
 					if (!m.getLayer('portes-fill')) {
+						// Les badges sont des images : on les pose dans la carte avant
+						// la couche, puis chaque porte prend l'image de son statut.
+						for (const status of PIN_STATUSES) {
+							if (m.hasImage(pinImageId(status))) continue;
+							const image = pinImageData(status);
+							if (image) {
+								m.addImage(pinImageId(status), image, { pixelRatio: PIN_PIXEL_RATIO });
+							}
+						}
 						m.addLayer({
 							id: 'portes-fill',
-							type: 'circle',
+							type: 'symbol',
 							source: 'portes',
-							paint: {
-								'circle-radius': 6,
-								'circle-color': statusColorExpression(),
-								'circle-stroke-color': 'rgba(255,255,255,0.7)',
-								'circle-stroke-width': 1
+							layout: {
+								'icon-image': pinIconExpression() as any,
+								'icon-size': 1,
+								'icon-anchor': 'center',
+								'icon-allow-overlap': true,
+								'icon-ignore-placement': true
 							}
 						});
 					}
@@ -354,17 +423,21 @@
 				updateMap();
 			}
 
-			m.on('load', ensureLayers);
+			m.on('load', () => {
+				appliquerEclairage3D(m);
+				// Sans inclinaison, la 3D Standard reste vue du dessus.
+				m.easeTo({ pitch: CARTE_3D_PITCH, duration: 0 });
+				ensureLayers();
+			});
 
-			// Bascule automatique du style de la carte quand on change de thème.
+			// Bascule automatique de l'éclairage quand on change de thème. Le fond
+			// reste le même : les calques ne sont pas détruits.
 			let currentLight = getTheme() === 'light';
 			const themeObserver = new MutationObserver(() => {
 				const light = getTheme() === 'light';
 				if (light === currentLight) return;
 				currentLight = light;
-				map?.setStyle(light ? LIGHT_STYLE_URL : STYLE_URL);
-				// Le changement de style supprime la couche : on la recrée au chargement.
-				map?.once('style.load', ensureLayers);
+				appliquerEclairage3D(m);
 			});
 			themeObserver.observe(document.documentElement, {
 				attributes: true,
@@ -396,31 +469,32 @@
 		};
 	});
 
-	// Lignes du pipeline (portes sonnées + statuts) pour les totaux.
+	// Résultats suivis en porte-à-porte.
 	const pipelineRows = $derived(
 		PIPELINE_ORDER.map((p) => ({
 			key: p.key,
 			status: p.status,
 			label: p.label,
 			value:
-				p.key === 'portesSonnees' ? currentBilan.portesSonnees : ((currentBilan as any)[p.key] ?? 0)
+				p.key === 'refusQuestion'
+					? currentBilan.refusQuestion + currentBilan.rdv + currentBilan.contact
+					: ((currentBilan as any)[p.key] ?? 0)
 		}))
 	);
 
-	// Couleurs du filtre de la carte : une teinte par statut, pour les distinguer
-	// d'un coup d'œil — gris pour l'absent, rouge pour le traité, bleu pour le
-	// RDV, violet pour le contact. Au repos la pastille est teintée ; sélectionnée,
+	// Couleurs du filtre de la carte : une teinte par résultat suivi. Au repos la
+	// pastille est teintée ; sélectionnée,
 	// elle passe en plein.
 	const FILTRE_CARTE: Record<string, { repos: string; actif: string; point: string }> = {
-		non_present: {
-			repos: 'bg-slate-500/12 text-slate-700 hover:bg-slate-500/20 dark:text-slate-300',
-			actif: 'bg-slate-600 text-white',
-			point: 'bg-slate-500'
-		},
 		refus: {
 			repos: 'bg-red-500/12 text-red-700 hover:bg-red-500/20 dark:text-red-300',
 			actif: 'bg-red-600 text-white',
 			point: 'bg-red-500'
+		},
+		refus_question: {
+			repos: 'bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300',
+			actif: 'bg-amber-600 text-white',
+			point: 'bg-amber-500'
 		},
 		rdv: {
 			repos: 'bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300',
@@ -434,23 +508,6 @@
 		}
 	};
 
-	// Émoji de chaque statut du Bilan TAP (sonnée 🔔, traité ❌, RDV 📅, Contact 🤝).
-	const TAP_STATUS_EMOJI: Record<string, string> = {
-		nonPresent: '🔔',
-		refus: '❌',
-		rdv: '📅',
-		contact: '🤝'
-	};
-
-	function focusToday() {
-		const nowIso = isoOf(new Date());
-		if (nowIso.startsWith(viewISO.slice(0, 7))) {
-			focusDay = nowIso;
-		} else {
-			viewISO = `${nowIso.slice(0, 7)}-01`;
-			focusDay = nowIso;
-		}
-	}
 </script>
 
 <div class="space-y-5">
@@ -462,7 +519,7 @@
 					Bilan
 				</CardTitle>
 				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
-					Portes sonnées, rendez-vous et contacts
+					Traitées, questions posées, rendez-vous et contacts
 				</p>
 			</div>
 
@@ -494,17 +551,17 @@
 					</button>
 				</div>
 
-				<!-- Vue jour / mois -->
+				<!-- Vue jour / semaine / mois -->
 				<div class="flex items-center gap-1 rounded-full bg-card2 p-1">
 					<button
 						type="button"
 						class={[
 							'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all duration-150',
-							focusDay
+							periodMode === 'day'
 								? 'bg-primary text-primary-foreground shadow-sm'
 								: 'text-muted-foreground hover:bg-card hover:text-ink'
 						].join(' ')}
-						onclick={focusToday}
+						onclick={() => selectPeriodMode('day')}
 					>
 						Jour
 					</button>
@@ -512,11 +569,23 @@
 						type="button"
 						class={[
 							'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all duration-150',
-							!focusDay
+							periodMode === 'week'
 								? 'bg-primary text-primary-foreground shadow-sm'
 								: 'text-muted-foreground hover:bg-card hover:text-ink'
 						].join(' ')}
-						onclick={() => (focusDay = null)}
+						onclick={() => selectPeriodMode('week')}
+					>
+						Semaine
+					</button>
+					<button
+						type="button"
+						class={[
+							'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all duration-150',
+							periodMode === 'month'
+								? 'bg-primary text-primary-foreground shadow-sm'
+								: 'text-muted-foreground hover:bg-card hover:text-ink'
+						].join(' ')}
+						onclick={() => selectPeriodMode('month')}
 					>
 						Mois
 					</button>
@@ -581,25 +650,17 @@
 							🚪 Bilan TAP
 						</p>
 						<span class="text-[11.5px] font-medium text-muted-foreground">
-							{currentBilan.portesSonnees} portes sonnées
+							{tapTotal} résultat{tapTotal > 1 ? 's' : ''}
 						</span>
 					</header>
-					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
 						{#each pipelineRows as row}
 							<div class="rounded-2xl bg-card2 px-3 py-2.5">
 								<div class="flex items-center gap-2">
-									<span
-										class={[
-											'grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-bold',
-											row.key === 'portesSonnees'
-												? 'bg-muted text-foreground'
-												: doorStatusBadge(row.status ?? row.key)
-										].join(' ')}
-									>
-										{row.key === 'portesSonnees'
-											? '🚪'
-											: (TAP_STATUS_EMOJI[row.key] ?? row.key.slice(0, 1).toUpperCase())}
-									</span>
+									<DoorStatusPin
+										status={row.status ?? row.key}
+										emoji={pinEmoji(row.status ?? row.key)}
+									/>
 									<span class="truncate text-[11.5px] font-medium text-muted-foreground">
 										{row.label}
 									</span>
@@ -619,21 +680,14 @@
 							🏪 Bilan GMS
 						</p>
 						<span class="text-[11.5px] font-medium text-muted-foreground">
-							{gmsTotal} contacts
+							{gmsTotal} résultat{gmsTotal > 1 ? 's' : ''}
 						</span>
 					</header>
 					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
 						{#each gmsRows as row}
 							<div class="rounded-2xl bg-card2 px-3 py-2.5">
 								<div class="flex items-center gap-2">
-									<span
-										class={[
-											'grid size-7 shrink-0 place-items-center rounded-full text-[11px]',
-											row.badge
-										].join(' ')}
-									>
-										{row.icon}
-									</span>
+									<DoorStatusPin status={row.status} emoji={pinEmoji(row.status)} />
 									<span class="truncate text-[11.5px] font-medium text-muted-foreground">
 										{row.label}
 									</span>
@@ -650,12 +704,18 @@
 				<section class="mt-4 border-t border-line pt-4">
 					<header class="mb-2 flex items-baseline justify-between gap-3">
 						<p class="flex items-center gap-2 text-[13px] font-semibold text-foreground">
-							🗺️ Carte des portes
+							🗺️ Carte de prospection d’équipe
 						</p>
 						<span class="text-[11.5px] font-medium text-muted-foreground">
-							{porteFeatures.length} portes affichées
+							{teamZoneFeatures.length} secteur{teamZoneFeatures.length > 1 ? 's' : ''} partagé{teamZoneFeatures.length >
+							1
+								? 's'
+								: ''} · {porteFeatures.length} portes
 						</span>
 					</header>
+					<p class="mb-2.5 text-[11px] text-muted-foreground">
+						Contours colorés : secteurs communs à l’agence · points : portes visitées sur la période
+					</p>
 
 					<!-- Filtre carte -->
 					<div class="mb-2.5 flex flex-wrap items-center gap-1.5">
@@ -672,23 +732,21 @@
 							Tous
 						</button>
 						{#each PIPELINE_ORDER as s}
-							{#if s.key !== 'portesSonnees'}
-								{@const teinte = FILTRE_CARTE[s.status ?? '']}
-								{@const actif = filterStatus === s.status}
-								<button
-									type="button"
-									onclick={() => (filterStatus = actif ? null : s.status)}
-									class={[
-										'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors',
-										actif ? teinte?.actif : teinte?.repos
-									].join(' ')}
-								>
-									<span
-										class={['size-2 rounded-full', actif ? 'bg-white/80' : teinte?.point].join(' ')}
-									></span>
-									{doorStatusLabel(s.status)}
-								</button>
-							{/if}
+							{@const teinte = FILTRE_CARTE[s.status ?? '']}
+							{@const actif = filterStatus === s.status}
+							<button
+								type="button"
+								onclick={() => (filterStatus = actif ? null : s.status)}
+								class={[
+									'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+									actif ? teinte?.actif : teinte?.repos
+								].join(' ')}
+							>
+								<span
+									class={['size-2 rounded-full', actif ? 'bg-white/80' : teinte?.point].join(' ')}
+								></span>
+								{doorStatusLabel(s.status)}
+							</button>
 						{/each}
 					</div>
 

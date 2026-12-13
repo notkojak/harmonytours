@@ -577,6 +577,79 @@
 		return map;
 	});
 
+	// --- Vues jour et semaine : liste groupée par jour ------------------------
+	// Pas de grille horaire : chaque jour ouvre un bloc, et ses éléments
+	// s'empilent dans l'ordre de l'heure. Une heure absente passe en fin de
+	// journée.
+	type ListItem =
+		| { id: string; kind: 'rdv'; time: string; rdv: ContactRow }
+		| { id: string; kind: 'evenement'; time: string; evenement: EventRow }
+		| { id: string; kind: 'pose'; time: string; pose: PoseRow }
+		| { id: string; kind: 'reunion'; time: string };
+
+	type ListGroup = { date: string; day: Date; items: ListItem[] };
+
+	const listSortKey = (time: string | null | undefined): string =>
+		time && time.length > 0 ? time : '99:99';
+
+	const listDays = $derived.by<ListGroup[]>(() => {
+		const days = view === 'jour' ? [anchor] : weekDays;
+		return days.map((day) => {
+			const date = toISO(day);
+			const items: ListItem[] = [];
+			for (const rdv of rdvsByDate.get(date) ?? []) {
+				items.push({ id: rdv._id, kind: 'rdv', time: rdv.followUp?.time ?? '', rdv });
+			}
+			for (const evenement of eventsByDate.get(date) ?? []) {
+				items.push({ id: evenement._id, kind: 'evenement', time: evenement.start, evenement });
+			}
+			for (const pose of posesByDate.get(date) ?? []) {
+				items.push({
+					id: `pose-${pose.venteId}-${pose.id}`,
+					kind: 'pose',
+					time: pose.time ?? '',
+					pose
+				});
+			}
+			if (isReunionDay(day)) {
+				items.push({ id: `reunion-${date}`, kind: 'reunion', time: '08:30' });
+			}
+			items.sort((a, b) => listSortKey(a.time).localeCompare(listSortKey(b.time)));
+			return { date, day, items };
+		});
+	});
+
+	// En vue semaine, un jour sans élément n'affiche pas de section ; en vue jour,
+	// la section reste pour montrer que la journée est vide.
+	const listGroups = $derived(
+		view === 'semaine' ? listDays.filter((group) => group.items.length > 0) : listDays
+	);
+
+	function dayListLabel(day: Date): string {
+		const label = day.toLocaleDateString('fr-FR', {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long'
+		});
+		return label.charAt(0).toUpperCase() + label.slice(1);
+	}
+
+	// Ligne secondaire courte d'un RDV : projet puis statut.
+	function rdvListSubtitle(rdv: ContactRow): string {
+		return [rdv.projet, rdvStatusLabel(rdv.followUp?.status, rdv.followUp?.motif)]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
+	// Ligne secondaire courte d'un événement : équipes et secteurs concernés.
+	function eventListSubtitle(ev: EventRow): string {
+		if (ev.type === 'formation') return '';
+		return sectionsOf(ev)
+			.map((s) => [s.nom, s.secteur].filter(Boolean).join(' — '))
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	// Créneaux à la demi-heure, de 08:00 à 20:00 inclus.
 	const timeSlots = Array.from({ length: 25 }, (_, i) => {
 		const total = 8 * 60 + i * 30; // minutes depuis minuit
@@ -1151,7 +1224,7 @@
 							variant="default"
 							size="sm"
 							class="rounded-full px-3.5"
-							onclick={() => openCreateDialog(toISO(today), '09:00')}
+							onclick={() => openCreateDialog(toISO(view === 'mois' ? today : anchor), '09:00')}
 						>
 							<Plus class="size-3.5" />
 							Nouvel événement
@@ -1171,386 +1244,167 @@
 					</span>
 				{/each}
 			</div>
-			{#if canCreateEvents}
-				<p class="mb-3 text-[11px] text-muted-foreground">
+			{#if canCreateEvents && view === 'mois'}
+				<p
+					class="mb-3 rounded-xl border border-line/70 bg-card2/55 px-3 py-2 text-[11px] text-muted-foreground"
+				>
 					Glissez une plage vide pour créer un événement, un bloc pour le déplacer, son bord bas
 					pour l'étirer — <kbd class="font-mono text-[10px]">Échap</kbd> annule le geste.
 				</p>
 			{/if}
 
 			{#if view !== 'mois'}
-				<!-- Vue jour (1 colonne) ou semaine (lundi → samedi) : créneaux horaires -->
-				<div class="overflow-x-auto rounded-2xl bg-card2/50">
-					<div class={['grid border-b border-line/50 bg-card', gridMinW, gridColsClass].join(' ')}>
-						<div></div>
-						{#each gridDays as day}
-							<div class="border-l border-line/50 px-2 py-2 text-center">
-								<p class="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-									{DAY_LABELS[day.getDay()]}
-								</p>
-								<p
-									class={[
-										'mx-auto grid size-6 place-items-center rounded-full text-[12px] font-semibold',
-										sameDay(day, today) ? 'bg-brand text-white' : 'text-foreground'
-									].join(' ')}
+				<!-- Vues jour et semaine : une liste par jour, plutôt qu'une grille horaire. -->
+				{#if listGroups.length === 0}
+					<p
+						class="rounded-2xl bg-card2/60 px-3 py-6 text-center text-[12px] font-medium text-muted-foreground"
+					>
+						Aucun rendez-vous, événement ni pose sur cette période.
+					</p>
+				{:else}
+					<div class="space-y-2.5">
+						{#each listGroups as group (group.date)}
+							<section class="overflow-hidden rounded-2xl bg-card2/60">
+								<header
+									class="flex items-center justify-between gap-2 border-b border-line/50 px-3 py-2"
 								>
-									{day.getDate()}
-								</p>
-							</div>
-						{/each}
-					</div>
-
-					<div bind:this={gridRoot} class={['grid', gridMinW, gridColsClass].join(' ')}>
-						<div bind:this={weekHoursEl} class="relative">
-							{#each timeSlots as slot}
-								<div
-									class="flex h-[26px] items-start justify-end border-b border-line/50 px-2 pt-1 font-mono text-[9.5px] leading-none text-muted-foreground last:border-b-0"
-								>
-									{slot.endsWith(':00') ? slot : ''}
-								</div>
-							{/each}
-						</div>
-
-						{#each gridDays as day}
-							{@const dateISO = toISO(day)}
-							<div class="relative border-l border-line/50" data-date={dateISO}>
-								{#each timeSlots as slot, i}
-									<div
-										role="gridcell"
-										tabindex="-1"
-										onpointerdown={(e) => startCreate(e, dateISO)}
-										onclick={() => {
-											if (!canCreateEvents || didDrag) return;
-											openCreateDialog(dateISO, slot);
-										}}
-										onkeydown={(e) => {
-											if (e.key !== 'Enter' && e.key !== ' ') return;
-											e.preventDefault();
-											if (!canCreateEvents || didDrag) return;
-											openCreateDialog(dateISO, slot);
-										}}
+									<p
 										class={[
-											'h-[26px] border-b border-line/50 transition-colors last:border-b-0',
-											isTarget(dateISO, i) ? 'bg-brand/10' : 'hover:bg-glass-1',
-											canCreateEvents ? 'cursor-pointer' : ''
+											'text-[11px] font-semibold tracking-[0.1em] uppercase',
+											sameDay(group.day, today) ? 'text-brand' : 'text-muted-foreground'
 										].join(' ')}
-									></div>
-								{/each}
-
-								{#if nowTop(dateISO) !== null}
-									<div
-										class="pointer-events-none absolute inset-x-0 z-20 flex items-center"
-										style={`top:${nowTop(dateISO)}px`}
 									>
-										<span class="size-2 shrink-0 rounded-full bg-red-500"></span>
-										<span class="h-px flex-1 bg-red-500/80"></span>
-									</div>
-								{/if}
-
-								{#if createDrag?.date === dateISO && createDrag.moved}
-									<div
-										class="pointer-events-none absolute right-1 left-1 z-30 flex flex-col gap-0.5 overflow-hidden rounded-md border border-dashed border-brand bg-brand/10 px-2 py-1 text-[10px] font-semibold text-brand"
-										style={`top:${createDrag.from * ROW_H}px;height:${Math.max(
-											ROW_H,
-											(createDrag.to - createDrag.from) * ROW_H
-										)}px`}
-									>
-										<span class="font-mono leading-none">
-											{slotToTime(createDrag.from)}–{slotToTime(createDrag.to)}
-										</span>
-									</div>
-								{/if}
-
-								{#if resizeDrag?.date === dateISO}
-									<div
-										class="pointer-events-none absolute right-1 left-1 z-30 rounded-md border border-dashed border-brand bg-brand/10"
-										style={`top:${timeToSlot(resizeDrag.evenement.start) * ROW_H}px;height:${Math.max(
-											ROW_H,
-											(resizeDrag.endSlot - timeToSlot(resizeDrag.evenement.start)) * ROW_H
-										)}px`}
-									>
-										<span
-											class="absolute inset-x-0 bottom-0 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-brand"
-										>
-											{resizeDrag.evenement.start}–{slotToTime(resizeDrag.endSlot)}
-										</span>
-									</div>
-								{/if}
-
-								{#if dragTarget?.date === dateISO && dragTarget.slot !== undefined && dragBlock}
-									<div
-										class={[
-											'pointer-events-none absolute right-1 left-1 z-0 flex flex-col items-start gap-1 overflow-hidden rounded-md border border-dashed px-2 py-1.5',
-											dragBlock.kind === 'rdv'
-												? rdvGhostClass(
-														dragBlock.rdv.followUp?.status,
-														dragBlock.rdv.followUp?.motif
-													)
-												: (EVENT_STYLE[dragBlock.evenement.type] ?? EVENT_STYLE.gestion)
-										].join(' ')}
-										style={`top:${dragTarget.slot * ROW_H}px;height:${Math.min(
-											4 * ROW_H,
-											GRID_H - dragTarget.slot * ROW_H
-										)}px;`}
-									>
-										<span class="font-mono text-[10px] leading-none opacity-70">
-											{dragTarget.time ?? timeSlots[dragTarget.slot]}
-										</span>
-										<span class="min-w-0 flex-1 truncate">
-											{#if dragBlock.kind === 'rdv'}
-												{dragBlock.rdv.name}{dragBlock.rdv.projet
-													? ` · ${dragBlock.rdv.projet}`
-													: ''}
-											{:else}
-												{dragBlock.evenement.titre}
-											{/if}
-										</span>
-									</div>
-								{/if}
-
-								{#each blocksByDate.get(dateISO) ?? [] as block (block.id)}
-									{#if block.kind === 'rdv' && block.rdv}
-										{@const rdv = block.rdv}
-										<button
-											type="button"
-											onpointerdown={(e) => startDrag(e, { kind: 'rdv', rdv })}
-											onpointermove={(e) => updateDragTarget(e)}
-											onpointerup={endDrag}
-											onpointercancel={endDrag}
-											onclick={() => {
-												if (didDrag) return;
-												openFiche(rdv);
-											}}
-											class={[
-												chipWeek,
-												rdvStatusClass(rdv.followUp?.status, rdv.followUp?.motif),
-												chipCursor(rdv),
-												dragBlock?.kind === 'rdv' && dragBlock.rdv._id === rdv._id
-													? 'opacity-40'
-													: ''
-											].join(' ')}
-											style={blockStyle(block)}
-											title={`${rdv.name}${rdv.projet ? ` — ${rdv.projet}` : ''}${
-												rdv.followUp?.commercial && !canMoveRdv(rdv)
-													? ` · ${rdv.followUp.commercial}`
-													: ''
-											}`}
-										>
-											{#if block.totalLanes <= 1}
-												<div class="flex w-full items-start justify-between gap-1.5">
-													<div class="flex min-w-0 flex-col gap-1">
+										{dayListLabel(group.day)}
+									</p>
+									<span class="text-[10.5px] font-semibold text-muted-foreground">
+										{group.items.length} élément{group.items.length > 1 ? 's' : ''}
+									</span>
+								</header>
+								{#if group.items.length === 0}
+									<p class="px-3 py-3 text-[11.5px] font-medium text-muted-foreground">
+										Rien ce jour.
+									</p>
+								{:else}
+									<ul class="space-y-1 p-1.5">
+										{#each group.items as item (item.id)}
+											<li>
+												{#if item.kind === 'rdv'}
+													{@const rdv = item.rdv}
+													{@const sousTitre = rdvListSubtitle(rdv)}
+													<button
+														type="button"
+														onclick={() => openFiche(rdv)}
+														title={`${rdv.name}${rdv.projet ? ` — ${rdv.projet}` : ''} · ${rdvStatusLabel(rdv.followUp?.status, rdv.followUp?.motif)}`}
+														class={[
+															'flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-left text-[11.5px] font-medium transition-colors',
+															rdvStatusClass(rdv.followUp?.status, rdv.followUp?.motif)
+														].join(' ')}
+													>
 														<span
-															class="hidden font-mono text-[10px] leading-none opacity-70 sm:block"
+															class="w-11 shrink-0 rounded-md bg-black/10 px-1 py-0.5 text-center font-mono text-[10.5px] font-semibold tabular-nums dark:bg-white/10"
 														>
-															{rdv.followUp?.time ?? ''}
+															{item.time || '—'}
 														</span>
-														<span
-															class="min-w-0 overflow-hidden text-[11px] font-medium text-ellipsis whitespace-nowrap max-md:overflow-visible max-md:text-[9.5px] max-md:whitespace-normal"
-														>
-															<span class="hidden sm:inline">
+														<span class="min-w-0 flex-1">
+															<span class="block truncate font-semibold">
 																{rdv.followUp?.motif === 'confortation'
 																	? CONFORTATION_EMOJI
 																	: RDV_EMOJI}
+																{rdvBlockTitle(rdv.name, rdv.followUp?.motif)}
 															</span>
-															{rdvBlockTitle(rdv.name, rdv.followUp?.motif)}
-														</span>
-													</div>
-													<Avatar
-														photo={photoFor(rdvCommercialLabel(rdv))}
-														label={commercialInitial(rdvCommercialLabel(rdv))}
-														title={rdv.followUp?.commercial ?? undefined}
-														class="hidden size-[18px] bg-muted text-[9px] font-semibold text-muted-foreground sm:grid"
-													/>
-												</div>
-												{#if rdv.projet}
-													<span
-														class="hidden w-full truncate text-[10px] font-normal opacity-80 sm:block"
-													>
-														{rdv.projet}
-													</span>
-												{/if}
-												{#if rdv.phone}
-													<span
-														class="hidden w-full truncate font-mono text-[10px] font-normal opacity-80 sm:block"
-													>
-														{formatPhone(rdv.phone)}
-													</span>
-												{/if}
-												{#if rdvCommercialLabel(rdv)}
-													<span
-														class="hidden w-full truncate text-[10px] font-normal opacity-80 sm:block"
-													>
-														{rdvCommercialLabel(rdv)}
-													</span>
-												{/if}
-												{#if rdv.followUp?.status || (rdv.followUp?.motif && rdv.followUp.motif !== 'confortation')}
-													<span
-														class="hidden w-full truncate text-[10px] font-normal opacity-80 sm:block"
-													>
-														{rdvStatusLabel(rdv.followUp?.status, rdv.followUp?.motif)}
-													</span>
-												{/if}
-											{:else}
-												<div class="flex w-full min-w-0 items-center gap-1 overflow-hidden">
-													<span class="hidden shrink-0 sm:inline">
-														{rdv.followUp?.motif === 'confortation'
-															? CONFORTATION_EMOJI
-															: RDV_EMOJI}
-													</span>
-													<span
-														class="min-w-0 overflow-hidden text-[10.5px] font-semibold text-ellipsis whitespace-nowrap"
-													>
-														{rdvBlockTitle(rdv.name, rdv.followUp?.motif)}
-													</span>
-												</div>
-												<span class="font-mono text-[9px] leading-none opacity-70">
-													{rdv.followUp?.time ?? ''}
-												</span>
-											{/if}
-										</button>
-									{:else if block.kind === 'evenement' && block.evenement}
-										{@const ev = block.evenement}
-										<div
-											role="button"
-											tabindex="-1"
-											onpointerdown={(e) => startDrag(e, { kind: 'evenement', evenement: ev })}
-											onpointermove={(e) => updateDragTarget(e)}
-											onpointerup={endDrag}
-											onpointercancel={endDrag}
-											onclick={() => {
-												if (didDrag) return;
-												openEventPreview(ev);
-											}}
-											onkeydown={(e) => {
-												if (e.key !== 'Enter' && e.key !== ' ') return;
-												e.preventDefault();
-												if (didDrag) return;
-												openEventPreview(ev);
-											}}
-											class={[
-												'group absolute z-10 flex flex-col items-start gap-0.5 overflow-hidden rounded-md px-2 py-1 text-[11px] font-medium',
-												EVENT_STYLE[ev.type] ?? EVENT_STYLE.gestion,
-												eventCursor(),
-												dragBlock?.kind === 'evenement' && dragBlock.evenement._id === ev._id
-													? 'opacity-40'
-													: ''
-											].join(' ')}
-											style={blockStyle(block)}
-											title={eventTitle(ev)}
-										>
-											<span
-												class="w-full overflow-hidden font-semibold text-ellipsis whitespace-nowrap max-md:overflow-visible max-md:text-[9.5px] max-md:whitespace-normal"
-											>
-												<span class="hidden sm:inline">{EVENT_EMOJI[ev.type] ?? ''}</span>
-												{ev.titre}
-											</span>
-											{#if ev.type !== 'formation'}
-												{#each sectionsOf(ev) as sec}
-													<div class="mt-1 hidden w-full min-w-0 flex-col gap-1 sm:flex">
-														<span
-															class="flex w-fit max-w-full items-center gap-1.5 rounded-full bg-black/40 px-2 py-[3px] text-[11px] leading-normal font-semibold ring-1 ring-white/15"
-															title={[sec.nom, sec.secteur].filter(Boolean).join(' — ')}
-														>
-															<span class="truncate">
-																{#if sec.nom}<span class="font-bold">{sec.nom}</span
-																	>{#if sec.secteur}
-																		—
-																	{/if}{/if}{sec.secteur}
-															</span>
-														</span>
-														{#if sec.membreNames.length > 0}
-															{#each sec.membreNames as n}
-																<span class="flex min-w-0 items-center gap-1.5">
-																	<Avatar
-																		photo={photoFor(n)}
-																		label={initials(n)}
-																		class="size-5 bg-black/45 text-[9px] font-bold text-white ring-1 ring-white/25"
-																	/>
-																	<span class="truncate text-[11px] font-semibold opacity-95"
-																		>{n}</span
-																	>
+															{#if sousTitre}
+																<span class="block truncate text-[10.5px] font-normal opacity-80">
+																	{sousTitre}
 																</span>
-															{/each}
-														{/if}
+															{/if}
+														</span>
+													</button>
+												{:else if item.kind === 'evenement'}
+													{@const ev = item.evenement}
+													{@const sousTitre = eventListSubtitle(ev)}
+													<button
+														type="button"
+														onclick={() => openEventPreview(ev)}
+														title={eventTitle(ev)}
+														class={[
+															'flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-left text-[11.5px] font-medium transition-colors',
+															EVENT_STYLE[ev.type] ?? EVENT_STYLE.gestion
+														].join(' ')}
+													>
+														<span
+															class="w-11 shrink-0 rounded-md bg-black/10 px-1 py-0.5 text-center font-mono text-[10.5px] font-semibold tabular-nums dark:bg-white/10"
+														>
+															{item.time}
+														</span>
+														<span class="min-w-0 flex-1">
+															<span class="block truncate font-semibold">
+																{EVENT_EMOJI[ev.type] ?? ''}
+																{ev.titre}
+															</span>
+															{#if sousTitre}
+																<span class="block truncate text-[10.5px] font-normal opacity-80">
+																	{sousTitre}
+																</span>
+															{/if}
+														</span>
+													</button>
+												{:else if item.kind === 'pose'}
+													{@const pose = item.pose}
+													<button
+														type="button"
+														onclick={() => openPosePreview(pose)}
+														title={`${pose.kind === 'metrage' ? 'Métrage' : 'Pose'} — ${pose.contactName}${pose.note ? ` · ${pose.note}` : ''}`}
+														class={[
+															'flex w-full cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-left text-[11.5px] font-medium transition-colors',
+															pose.kind === 'metrage' ? DATE_METRAGE_STYLE : DATE_POSE_STYLE
+														].join(' ')}
+													>
+														<span
+															class="w-11 shrink-0 rounded-md bg-black/10 px-1 py-0.5 text-center font-mono text-[10.5px] font-semibold tabular-nums dark:bg-white/10"
+														>
+															{item.time || '—'}
+														</span>
+														<span class="min-w-0 flex-1">
+															<span class="block truncate font-semibold">
+																{pose.kind === 'metrage' ? '📏 Métrage' : '🔧 Pose'} · {pose.contactName}
+															</span>
+															{#if pose.note}
+																<span class="block truncate text-[10.5px] font-normal opacity-80">
+																	{pose.note}
+																</span>
+															{/if}
+														</span>
+													</button>
+												{:else}
+													{@const soustitreReunion = 'Créneau fixe 08:30–09:30'}
+													<div
+														class={[
+															'flex items-center gap-2 rounded-xl px-2 py-1.5 text-[11.5px] font-medium',
+															REUNION_FIXED_SLOT
+														].join(' ')}
+														title="Réunion — créneau fixe (lundi et vendredi 8h30–9h30)"
+													>
+														<span
+															class="w-11 shrink-0 rounded-md bg-black/10 px-1 py-0.5 text-center font-mono text-[10.5px] font-semibold tabular-nums dark:bg-white/10"
+														>
+															{item.time}
+														</span>
+														<span class="min-w-0 flex-1">
+															<span class="block truncate font-semibold">📋 Réunion</span>
+															<span class="block truncate text-[10.5px] font-normal opacity-80">
+																{soustitreReunion}
+															</span>
+														</span>
 													</div>
-												{/each}
-											{/if}
-											{#if canCreateEvents}
-												<button
-													type="button"
-													class="absolute top-1 right-1 hidden size-4 place-items-center rounded bg-black/40 group-hover:grid hover:bg-black/70"
-													title="Supprimer l'événement"
-													onpointerdown={(e) => e.stopPropagation()}
-													onclick={(e) => {
-														e.stopPropagation();
-														askDelete(ev);
-													}}
-												>
-													<Trash2 class="size-3" />
-												</button>
-											{/if}
-											{#if canCreateEvents}
-												<button
-													type="button"
-													aria-label="Redimensionner la fin de l'événement"
-													class="absolute inset-x-0 bottom-0 z-20 flex h-2 cursor-ns-resize items-end justify-center"
-													onpointerdown={(e) => startResize(e, ev)}
-													onpointermove={updateResize}
-													onpointerup={endResize}
-													onpointercancel={endResize}
-													onclick={(e) => e.stopPropagation()}
-													onkeydown={(e) => resizeByKeyboard(e, ev)}
-												>
-													<span
-														class="h-[3px] w-8 rounded-full bg-current opacity-0 transition-opacity group-hover:opacity-70"
-													></span>
-												</button>
-											{/if}
-										</div>
-									{:else if block.kind === 'pose' && block.pose}
-										{@const pose = block.pose}
-										<button
-											type="button"
-											onclick={() => openPosePreview(pose)}
-											class={[
-												'absolute z-10 flex flex-col items-start gap-0.5 overflow-hidden rounded-sm px-2 py-1 text-left text-[11px] font-medium',
-												pose.kind === 'metrage' ? DATE_METRAGE_STYLE : DATE_POSE_STYLE
-											].join(' ')}
-											style={blockStyle(block)}
-											title={`${pose.kind === 'metrage' ? 'Métrage' : 'Pose'} — ${pose.contactName}${pose.note ? ` · ${pose.note}` : ''}`}
-										>
-											<span
-												class="w-full overflow-hidden font-semibold text-ellipsis whitespace-nowrap max-md:overflow-visible max-md:text-[9.5px] max-md:whitespace-normal"
-											>
-												{pose.kind === 'metrage' ? '📏 Métrage' : '🔧 Pose'} · {pose.contactName}
-											</span>
-											<span class="hidden font-mono text-[10px] leading-none opacity-80 sm:block">
-												{pose.time ?? 'Journée'}
-											</span>
-										</button>
-									{:else if block.kind === 'reunion'}
-										<div
-											class={[
-												'absolute z-10 flex flex-col items-start gap-0.5 overflow-hidden rounded-sm px-2 py-1 text-[11px] font-medium max-md:text-[9.5px]',
-												REUNION_FIXED_SLOT
-											].join(' ')}
-											style={blockStyle(block)}
-											title="Réunion — créneau fixe (lundi et vendredi 8h30–9h30)"
-										>
-											<span
-												class="w-full overflow-hidden font-semibold text-ellipsis whitespace-nowrap max-md:overflow-visible max-md:whitespace-normal"
-												>📋 Réunion</span
-											>
-											<span class="hidden font-mono text-[10px] leading-none opacity-80 sm:block"
-												>08:30–09:30</span
-											>
-										</div>
-									{/if}
-								{/each}
-							</div>
+												{/if}
+											</li>
+										{/each}
+									</ul>
+								{/if}
+							</section>
 						{/each}
 					</div>
-				</div>
+				{/if}
 			{:else}
 				<!-- Vue mois -->
 				<div class="overflow-x-auto rounded-2xl bg-card2/50">

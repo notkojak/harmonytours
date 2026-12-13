@@ -6,7 +6,6 @@
 	import {
 		Camera,
 		Check,
-		Lock,
 		Maximize,
 		Minimize,
 		Pencil,
@@ -14,12 +13,10 @@
 		Search,
 		Trash2,
 		TriangleAlert,
-		Unlock,
 		X
 	} from '@lucide/svelte';
 	import { useQuery, useMutation } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
-	import type { Id } from '../../convex/_generated/dataModel.js';
 	import { authState } from '$lib/auth-state.svelte';
 	import { canAccessAdministration } from '$lib/data/roles';
 	import type { Map as MapboxMap, MapMouseEvent, GeoJSONSource, Marker } from 'mapbox-gl';
@@ -51,8 +48,9 @@
 		DEFAULT_ZONE_COLOR,
 		ZONE_RED,
 		ZONE_PALETTE,
-		STYLE_URL,
-		LIGHT_STYLE_URL,
+		appliquerEclairage3D,
+		CARTE_3D_PITCH,
+		CARTE_3D_STYLE_URL,
 		FILL_OPACITY,
 		zoneDisplayColor,
 		isRedZone,
@@ -61,36 +59,23 @@
 	import { getTheme } from '$lib/theme';
 	import { drawing, editing, selectedZoneId } from '$lib/zones/ui.js';
 	import { pointInPolygon } from '$lib/zones/geometry.js';
-	import Avatar from '$lib/components/Avatar.svelte';
 
 	import 'mapbox-gl/dist/mapbox-gl.css';
 	import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 
-	// Code de déverrouillage de l'édition (identique au projet map).
-	const CODE_EDITION = 'harmopierre';
-
-	// Les managers (administrateur, directeur de zone, directeur d'agence) ont
-	// l'édition déverrouillée d'office, sans code. Les autres doivent saisir le code.
+	// La gestion des secteurs est réservée aux responsables du périmètre, côté UI
+	// comme côté Convex.
 	const profile = useQuery(api.users.getProfile, () => (authState.isAuthenticated ? {} : 'skip'));
-	const isManager = $derived(canAccessAdministration(profile.data?.role));
 
 	$effect(() => {
-		if (profile.data && canAccessAdministration(profile.data.role)) {
-			editing.set(true);
-		}
+		if (!authState.isAuthenticated) editing.set(false);
+		else if (profile.data) editing.set(canAccessAdministration(profile.data.role));
 	});
 
 	// Zones stockées dans Convex (table `zones`).
 	const zonesQuery = useQuery(api.zones.list, () => (authState.isAuthenticated ? {} : 'skip'));
 	const upsertZone = useMutation(api.zones.upsert);
 	const removeZone = useMutation(api.zones.remove);
-
-	// Employés (commerciaux) affectables à une zone, avec nom + photo.
-	const peopleQuery = useQuery(api.access.listPeople, () =>
-		authState.isAuthenticated ? {} : 'skip'
-	);
-	const people = $derived(peopleQuery.data ?? []);
-	const personById = (id: string | null) => people.find((p) => p._id === id) ?? null;
 
 	// Pins « GMS » (grandes surfaces en cours).
 	const gmsQuery = useQuery(api.gms.list, () => (authState.isAuthenticated ? {} : 'skip'));
@@ -101,14 +86,12 @@
 	const zoneList = $derived(
 		(zonesQuery.data ?? []).map((z) => ({
 			id: z.externalId,
-			name: z.name,
+			name: z.commercialId || (z.commercialIds?.length ?? 0) > 0 ? 'Secteur partagé' : z.name,
 			lastProspected: z.lastProspected ?? null,
 			createdAt: z.createdAt,
 			geometry: z.geometry,
 			color: z.color ?? null,
-			greenWhenOld: z.greenWhenOld ?? false,
-			// Rétro-compat : ancien champ mono-commercial → tableau.
-			commercialIds: z.commercialIds ?? (z.commercialId ? [z.commercialId] : [])
+			greenWhenOld: z.greenWhenOld ?? false
 		}))
 	);
 	const zonesErrorMessage = $derived(zonesQuery.error?.message ?? actionError ?? '');
@@ -121,9 +104,6 @@
 	let syncing = false;
 	let noToken = $state(false);
 	let selectedId = $state<string | null>(null);
-	let modalOpen = $state(false);
-	let code = $state('');
-	let codeError = $state(false);
 
 	// --- Mode capture : carte seule en plein écran, pour photographier les
 	// zones sans aucun élément d'interface par-dessus ---
@@ -147,7 +127,7 @@
 	let zoneFormId = $state<string | null>(null);
 	let zoneFormColor = $state(DEFAULT_ZONE_COLOR);
 	let zoneFormGreenWhenOld = $state(true);
-	let zoneFormCommercialIds = $state<string[]>([]);
+	let zoneFormName = $state('');
 	// Feature Mapbox Draw d'une nouvelle zone, en attente de validation (nom +
 	// couleur) avant enregistrement dans Convex.
 	let pendingDraw = $state<{ drawId: string; geometry: Zone['geometry'] } | null>(null);
@@ -388,58 +368,20 @@
 			return el;
 		}
 
-		// Sinon : photo + nom de chaque commercial affecté à la zone.
-		const ids: (string | null)[] = z.commercialIds.length ? z.commercialIds : [null];
-		for (const id of ids) {
-			const row = document.createElement('span');
-			row.className = 'zone-tag__row';
-
-			const photo = personPhoto(id);
-			const initial = (personName(id)[0] ?? '·').toUpperCase();
-			if (photo) {
-				const img = document.createElement('img');
-				img.className = 'zone-tag__photo';
-				img.src = photo;
-				img.alt = '';
-				img.decoding = 'async';
-				// Retenue pour l'export PNG : si la photo ne peut pas être
-				// récupérée par le canvas, c'est cette initiale qui est dessinée.
-				img.dataset.initial = initial;
-				// Photo indisponible : on retombe sur l'initiale plutôt que sur
-				// l'icône d'image cassée du navigateur.
-				img.addEventListener('error', () => {
-					const fallback = document.createElement('span');
-					fallback.className = 'zone-tag__photo zone-tag__photo--fallback';
-					fallback.textContent = initial;
-					img.replaceWith(fallback);
-				});
-				row.append(img);
-			} else {
-				const fallback = document.createElement('span');
-				fallback.className = 'zone-tag__photo zone-tag__photo--fallback';
-				fallback.textContent = initial;
-				row.append(fallback);
-			}
-
-			const name = document.createElement('span');
-			name.className = 'zone-tag__name';
-			name.textContent = personName(id);
-			row.append(name);
-			el.append(row);
-		}
+		const label = document.createElement('span');
+		label.className = 'zone-tag__name';
+		label.textContent = z.name || 'Secteur partagé';
+		el.append(label);
 		return el;
 	}
 
-	// Signature d'un tag : identifie tout ce qui change son contenu (couleur,
-	// commerciaux, photos, jours restants) pour ne reconstruire que si besoin.
+	// Signature d'un tag : identifie les changements de nom, couleur et échéance.
 	function zoneTagSignature(z: Zone): string {
 		if (isRedZone(z)) {
 			const days = daysUntilReProspect(z.lastProspected);
 			return `${z.id}:${zoneDisplayColor(z)}:${days === null ? '?' : Math.max(0, days)}`;
 		}
-		const ids: (string | null)[] = z.commercialIds.length ? z.commercialIds : [null];
-		const peopleKey = ids.map((id) => `${id}@${personPhoto(id) ?? ''}`).join(',');
-		return `${z.id}:${zoneDisplayColor(z)}:${peopleKey}`;
+		return `${z.id}:${zoneDisplayColor(z)}:${z.name}`;
 	}
 
 	function updateZoneMarkers() {
@@ -456,7 +398,7 @@
 		);
 
 		// Retire les tags sortis de l'écran ou dont le contenu a changé (jours,
-		// couleur, commerciaux, photo) : les autres sont conservés tels quels,
+		// nom, couleur) : les autres sont conservés tels quels,
 		// ce qui évite de recharger les photos à chaque déplacement.
 		const wanted = new Map(visible.map((z) => [z.id, zoneTagSignature(z)]));
 		for (const [id, entry] of [...zoneMarkers]) {
@@ -503,13 +445,12 @@
 	function handleCreate(e: { features: any[] }) {
 		const f = e.features[0];
 		if (!f) return;
-		// Le tracé est conservé en attente : on choisit les commerciaux et la
-		// couleur avant de créer la zone dans Convex.
+		// Le tracé reste en attente le temps de nommer le secteur partagé.
 		pendingDraw = { drawId: String(f.id), geometry: f.geometry };
 		zoneFormId = null;
+		zoneFormName = '';
 		zoneFormColor = DEFAULT_ZONE_COLOR;
 		zoneFormGreenWhenOld = true;
-		zoneFormCommercialIds = [];
 		zoneDialogOpen = true;
 	}
 
@@ -526,8 +467,7 @@
 			createdAt: existing.createdAt,
 			geometry: f.geometry,
 			color: existing.color ?? undefined,
-			greenWhenOld: existing.greenWhenOld,
-			commercialIds: existing.commercialIds as Id<'users'>[]
+			greenWhenOld: existing.greenWhenOld
 		});
 		setTimeout(() => {
 			syncing = false;
@@ -538,24 +478,16 @@
 	function openZoneEdit(z: Zone) {
 		pendingDraw = null;
 		zoneFormId = z.id;
+		zoneFormName = z.name;
 		zoneFormColor = z.color ?? DEFAULT_ZONE_COLOR;
 		zoneFormGreenWhenOld = z.greenWhenOld;
-		zoneFormCommercialIds = [...z.commercialIds];
 		zoneDialogOpen = true;
 	}
 
-	function toggleFormCommercial(id: string) {
-		zoneFormCommercialIds = zoneFormCommercialIds.includes(id)
-			? zoneFormCommercialIds.filter((x) => x !== id)
-			: [...zoneFormCommercialIds, id];
-	}
-
-	// Valide le formulaire : au moins un commercial est requis. Le « nom » de la
-	// zone est dérivé des commerciaux (plus de nom saisi à la main).
+	// Un secteur représente une zone commune, avec un nom géographique lisible.
 	function submitZoneForm() {
-		if (!zoneFormCommercialIds.length) return;
-		const name = zoneTitle(zoneFormCommercialIds);
-		const commercialIds = zoneFormCommercialIds as Id<'users'>[];
+		const name = zoneFormName.trim();
+		if (!name) return;
 		if (zoneFormId) {
 			const z = zoneList.find((x) => x.id === zoneFormId);
 			if (z) {
@@ -566,8 +498,7 @@
 					createdAt: z.createdAt,
 					geometry: z.geometry,
 					color: zoneFormColor,
-					greenWhenOld: zoneFormGreenWhenOld,
-					commercialIds
+					greenWhenOld: zoneFormGreenWhenOld
 				});
 			}
 		} else if (pendingDraw) {
@@ -593,8 +524,7 @@
 				createdAt: Date.now(),
 				geometry: pendingDraw.geometry,
 				color: zoneFormColor,
-				greenWhenOld: zoneFormGreenWhenOld,
-				commercialIds
+				greenWhenOld: zoneFormGreenWhenOld
 			});
 			pendingDraw = null;
 			setTimeout(() => {
@@ -607,24 +537,6 @@
 	// Annule le formulaire : la fermeture déclenche le nettoyage du tracé.
 	function cancelZoneForm() {
 		zoneDialogOpen = false;
-	}
-
-	// --- Nom affiché d'une zone ---
-	function personName(id: string | null): string {
-		if (!id) return 'Sans commercial';
-		const p = personById(id);
-		return p ? `${p.firstName} ${p.lastName}`.trim() : 'Commercial inconnu';
-	}
-
-	// Titre d'une zone : les noms de ses commerciaux (plus de nom de zone).
-	function zoneTitle(ids: string[]): string {
-		const names = ids.map((id) => personName(id)).filter((n) => n !== 'Commercial inconnu');
-		return names.length ? names.join(', ') : 'Sans commercial';
-	}
-
-	function personPhoto(id: string | null): string | null {
-		if (!id) return null;
-		return personById(id)?.photo ?? null;
 	}
 
 	// --- Recherche de ville (géocodage Mapbox) et cadrage de la carte ---
@@ -909,21 +821,6 @@
 		removeGms({ id: gmsSelected });
 		gmsDialogOpen = false;
 		gmsSelected = null;
-	}
-
-	function submitCode() {
-		if (code === CODE_EDITION) {
-			editing.set(true);
-			codeError = false;
-			modalOpen = false;
-		} else {
-			codeError = true;
-		}
-	}
-
-	function lockMode() {
-		editing.set(false);
-		modalOpen = false;
 	}
 
 	// --- Mode capture : carte seule, en plein écran, pour photographier les
@@ -1331,9 +1228,11 @@
 			const isMobile = window.matchMedia('(max-width: 768px)').matches;
 			const m = new mapboxglMod.Map({
 				container,
-				style: getTheme() === 'light' ? LIGHT_STYLE_URL : STYLE_URL,
+				style: CARTE_3D_STYLE_URL,
 				center: [0.6886, 47.3941],
 				zoom: isMobile ? 7 : 9,
+				// Même vue 3D que le mobile : caméra inclinée sur le relief.
+				pitch: CARTE_3D_PITCH,
 				// Nécessaire pour pouvoir exporter la carte en PNG (toDataURL).
 				preserveDrawingBuffer: true
 			});
@@ -1343,6 +1242,7 @@
 			zoneMarkers.clear();
 
 			m.on('load', () => {
+				appliquerEclairage3D(m);
 				const d = new mapboxDrawMod({
 					displayControlsDefault: false,
 					controls: { polygon: true, trash: true },
@@ -1462,17 +1362,16 @@
 	});
 </script>
 
-<div class="space-y-5">
-	<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+<div class="space-y-4">
+	<Card
+		class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]"
+	>
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
-				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/zones']}</span>
 					Zones de prospection
 				</CardTitle>
-				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
-					{zoneCount} zone{zoneCount > 1 ? 's' : ''} · {gmsList.length} GMS en cours
-				</p>
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2">
@@ -1719,19 +1618,14 @@
 										<p
 											class="line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight text-foreground"
 										>
-											{zoneTitle(z.commercialIds)}
+											{z.name}
 										</p>
-										<div class="mt-0.5 flex items-center gap-1">
-											{#each z.commercialIds as cid (cid)}
-												<Avatar
-													photo={personPhoto(cid)}
-													label={personName(cid)[0] ?? '·'}
-													class="size-4 border border-line text-[8px]"
-												/>
-											{/each}
-											<p class="text-[11px] font-medium text-muted-foreground">
-												Zone de prospection
-											</p>
+										<div class="mt-1 flex items-center gap-1.5">
+											<span
+												class="rounded-full bg-brand/10 px-2 py-0.5 text-[9.5px] font-semibold text-brand"
+												>Équipe</span
+											>
+											<p class="text-[11px] font-medium text-muted-foreground">Secteur partagé</p>
 										</div>
 									</div>
 								</div>
@@ -1822,12 +1716,11 @@
 												saveZone({
 													id: z.id,
 													name: z.name,
-													lastProspected: e.currentTarget.value,
+													lastProspected: e.currentTarget.value || undefined,
 													createdAt: z.createdAt,
 													geometry: z.geometry,
 													color: z.color ?? undefined,
-													greenWhenOld: z.greenWhenOld,
-													commercialIds: z.commercialIds as Id<'users'>[]
+													greenWhenOld: z.greenWhenOld
 												})}
 											class="h-8 rounded-full border-0 bg-card2 text-[12px] shadow-none"
 										/>
@@ -1845,67 +1738,6 @@
 		</CardContent>
 	</Card>
 </div>
-
-<!-- Déverrouillage / verrouillage de l'édition -->
-<Dialog bind:open={modalOpen}>
-	<DialogContent class="rounded-xl border-line bg-card sm:max-w-sm">
-		<DialogHeader>
-			<DialogTitle>{$editing ? 'Mode édition' : "Déverrouiller l'édition"}</DialogTitle>
-			<DialogDescription>
-				{#if $editing}
-					L'édition est activée : tu peux créer, modifier et supprimer des zones.
-				{:else}
-					Entre le code pour activer l'édition des zones.
-				{/if}
-			</DialogDescription>
-		</DialogHeader>
-
-		{#if $editing}
-			<Button class="w-full bg-violet-600 hover:bg-violet-500" onclick={lockMode}>
-				<Lock class="size-4" strokeWidth={1.7} />
-				Verrouiller (lecture seule)
-			</Button>
-		{:else if isManager}
-			<Button
-				class="w-full bg-violet-600 hover:bg-violet-500"
-				onclick={() => {
-					editing.set(true);
-					modalOpen = false;
-				}}
-			>
-				<Unlock class="size-4" strokeWidth={1.7} />
-				Déverrouiller l'édition
-			</Button>
-		{:else}
-			<div class="space-y-1.5">
-				<Label for="zone-unlock-code">Code</Label>
-				<Input
-					id="zone-unlock-code"
-					type="password"
-					bind:value={code}
-					placeholder="Code"
-					class="border-input bg-base"
-					onkeydown={(e) => {
-						if (e.key === 'Enter') submitCode();
-					}}
-				/>
-			</div>
-			{#if codeError}
-				<p class="text-[12px] font-medium text-destructive">Code incorrect</p>
-			{/if}
-			<DialogFooter class="gap-2">
-				<Button variant="outline" onclick={() => (modalOpen = false)}>
-					<X class="size-4" strokeWidth={1.7} />
-					Annuler
-				</Button>
-				<Button class="bg-violet-600 hover:bg-violet-500" onclick={submitCode}>
-					<Unlock class="size-4" strokeWidth={1.7} />
-					Déverrouiller
-				</Button>
-			</DialogFooter>
-		{/if}
-	</DialogContent>
-</Dialog>
 
 <!-- Ajout / modification d'une GMS (pin 🏪) -->
 <Dialog bind:open={gmsDialogOpen}>
@@ -1959,43 +1791,20 @@
 		<DialogHeader>
 			<DialogTitle>{zoneFormId ? 'Modifier la zone' : 'Nouvelle zone'}</DialogTitle>
 			<DialogDescription>
-				Choisis au moins un commercial et la couleur de la zone.
+				Ce secteur sera partagé avec toute l’équipe de l’agence.
 			</DialogDescription>
 		</DialogHeader>
 
 		<div class="space-y-3">
 			<div class="space-y-1.5">
-				<Label>
-					Commerciaux
-					<span class="font-normal text-muted-foreground">(au moins un)</span>
-				</Label>
-				<div
-					class="max-h-44 overflow-y-auto overscroll-contain rounded-lg border border-line bg-base p-1"
-				>
-					{#each people as p (p._id)}
-						{@const selected = zoneFormCommercialIds.includes(p._id)}
-						<button
-							type="button"
-							class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-glass-3"
-							class:bg-glass-3={selected}
-							onclick={() => toggleFormCommercial(p._id)}
-						>
-							<Avatar
-								photo={p.photo}
-								label={p.firstName?.[0] ?? '·'}
-								class="size-6 border border-line text-[10px]"
-							/>
-							<span class="min-w-0 flex-1 truncate text-foreground">
-								{`${p.firstName} ${p.lastName}`.trim()}
-							</span>
-							{#if selected}
-								<Check class="size-4 shrink-0 text-emerald-500" strokeWidth={2.5} />
-							{/if}
-						</button>
-					{:else}
-						<p class="px-2 py-1.5 text-[12px] text-muted-foreground">Aucun employé disponible.</p>
-					{/each}
-				</div>
+				<Label for="zone-name">Nom du secteur partagé</Label>
+				<Input
+					id="zone-name"
+					bind:value={zoneFormName}
+					maxlength={80}
+					placeholder="Ex. Tours Nord · Saint-Cyr"
+					class="border-input bg-base"
+				/>
 			</div>
 
 			<div class="space-y-1.5">
@@ -2025,7 +1834,7 @@
 				<X class="size-4" strokeWidth={1.7} />
 				Annuler
 			</Button>
-			<Button onclick={submitZoneForm} disabled={!zoneFormCommercialIds.length}>
+			<Button onclick={submitZoneForm} disabled={!zoneFormName.trim()}>
 				<Check class="size-4" strokeWidth={1.7} />
 				Enregistrer
 			</Button>

@@ -149,7 +149,7 @@
 </script>
 
 {#if total > 0}
-	<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+	<Card class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]">
 		<CardHeader class="flex flex-wrap items-center justify-end gap-3 px-5 pt-4 pb-0">
 			<Badge variant="secondary" class="rounded-full bg-card2 px-2.5">
 				{total} action{total > 1 ? 's' : ''}

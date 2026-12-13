@@ -5,6 +5,7 @@ import {
 	mutation,
 	query
 } from './_generated/server';
+import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { canManageEmployes, canReassignContact, getCurrentUser } from './permissions';
@@ -15,6 +16,15 @@ import { qualifValidator } from './schema';
 export function phoneKeyOf(phone: string | undefined | null): string | undefined {
 	const digits = (phone ?? '').replace(/\D/g, '');
 	return digits.length >= 8 ? digits : undefined;
+}
+
+export function nameKeyOf(name: string | undefined | null): string {
+	return (name ?? '')
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.toLocaleLowerCase('fr-FR')
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+	.trim();
 }
 
 function displayName(u: { firstName?: string; lastName?: string; email?: string }): string {
@@ -39,9 +49,7 @@ async function resolveCommercial<T extends { commercial?: string; commercialId?:
 	const name = followUp.commercial?.trim();
 	if (!name) return followUp;
 	const users = await ctx.db.query('users').collect();
-	const target = users.find(
-		(u) => displayName(u).toLowerCase() === name.toLowerCase()
-	);
+	const target = users.find((u) => displayName(u).toLowerCase() === name.toLowerCase());
 	return target ? { ...followUp, commercialId: target._id } : followUp;
 }
 
@@ -80,7 +88,9 @@ function traceRdvClos(fu: Suivi | undefined) {
 	const trace: {
 		status?: Suivi['status'];
 		nonVenteReason?: string;
+		nonVenteCode?: string;
 		annulationReason?: string;
+		annulationCode?: string;
 		annulationDate?: number;
 		motif?: Suivi['motif'];
 		commercial?: string;
@@ -89,7 +99,9 @@ function traceRdvClos(fu: Suivi | undefined) {
 	if (!fu) return trace;
 	if (fu.status) trace.status = fu.status;
 	if (fu.nonVenteReason) trace.nonVenteReason = fu.nonVenteReason;
+	if (fu.nonVenteCode) trace.nonVenteCode = fu.nonVenteCode;
 	if (fu.annulationReason) trace.annulationReason = fu.annulationReason;
+	if (fu.annulationCode) trace.annulationCode = fu.annulationCode;
 	if (fu.annulationDate != null) trace.annulationDate = fu.annulationDate;
 	if (fu.motif) trace.motif = fu.motif;
 	if (fu.commercial) trace.commercial = fu.commercial;
@@ -107,13 +119,31 @@ function assertRdvNotOnSunday(
 ) {
 	if (!followUp || followUp.type !== 'rdv') return;
 	const [y, m, d] = followUp.date.split('-').map((p) => Number(p));
-	if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return;
+	if (
+		!/^\d{4}-\d{2}-\d{2}$/.test(followUp.date) ||
+		!Number.isInteger(y) ||
+		!Number.isInteger(m) ||
+		!Number.isInteger(d) ||
+		new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) !== followUp.date
+	) {
+		throw new Error('Date de rendez-vous invalide.');
+	}
 	const isSunday = new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0;
 	if (!isSunday) return;
 	// Cas hérité : le RDV était déjà posé ce dimanche-là (même type, même
 	// date) → on laisse modifier le reste sans forcer à changer la date.
 	if (current?.type === 'rdv' && current.date === followUp.date) return;
 	throw new Error('Les RDV ne peuvent pas être planifiés un dimanche.');
+}
+
+function assertIsoDate(date: string) {
+	const [y, m, d] = date.split('-').map(Number);
+	if (
+		!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+		new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) !== date
+	) {
+		throw new Error('Date invalide.');
+	}
 }
 
 // Création d'un contact (client potentiel) par l'utilisateur connecté.
@@ -137,12 +167,22 @@ export const create = mutation({
 	},
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
+		const name = args.name.trim();
+		const address = args.address?.trim() ?? '';
+		if (!name) throw new Error('Le nom du contact est requis.');
+		if (!address) throw new Error("L'adresse est requise.");
+		if (!phoneKeyOf(args.phone)) throw new Error('Un numéro de téléphone valide est requis.');
+		if (!args.projet?.trim()) throw new Error('Le projet est requis.');
+		if (!args.source) throw new Error('La source est requise.');
 		assertRdvNotOnSunday(args.followUp);
 		const followUp = args.followUp ? await resolveCommercial(ctx, args.followUp) : undefined;
 		const contactId = await ctx.db.insert('contacts', {
 			...args,
+			name,
+			address,
 			...(followUp ? { followUp } : {}),
 			phoneKey: phoneKeyOf(args.phone),
+			nameKey: nameKeyOf(name),
 			statut: 'actif',
 			agencyId: user.agencyId,
 			createdBy: user._id,
@@ -171,8 +211,7 @@ export const recontact = mutation({
 		const isLinked =
 			contact.followUp?.commercialId === user._id ||
 			(contact.followUp?.commercial ?? '').trim().toLowerCase() === myName;
-		const canEditScope =
-			canReassignContact(user) && (await canReadAsManager(ctx, user, contact));
+		const canEditScope = canReassignContact(user) && (await canReadAsManager(ctx, user, contact));
 		if (!isCreator && !isLinked && !canEditScope) {
 			throw new Error('Non autorisé.');
 		}
@@ -208,8 +247,7 @@ export const removeRecontact = mutation({
 		const isLinked =
 			contact.followUp?.commercialId === user._id ||
 			(contact.followUp?.commercial ?? '').trim().toLowerCase() === myName;
-		const canEditScope =
-			canReassignContact(user) && (await canReadAsManager(ctx, user, contact));
+		const canEditScope = canReassignContact(user) && (await canReadAsManager(ctx, user, contact));
 		if (!isCreator && !isLinked && !canEditScope) {
 			throw new Error('Non autorisé.');
 		}
@@ -254,8 +292,7 @@ export const scheduleConfortation = mutation({
 		const isLinked =
 			contact.followUp?.commercialId === user._id ||
 			(contact.followUp?.commercial ?? '').trim().toLowerCase() === myName;
-		const canEditScope =
-			canReassignContact(user) && (await canReadAsManager(ctx, user, contact));
+		const canEditScope = canReassignContact(user) && (await canReadAsManager(ctx, user, contact));
 		if (!isCreator && !isLinked && !canEditScope) {
 			throw new Error('Non autorisé.');
 		}
@@ -299,7 +336,7 @@ export const setFollowUpFields = mutation({
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
 		const contact = await ctx.db.get(args.contactId);
-		if (!contact) {
+		if (!contact || contact.deletedAt) {
 			throw new Error('Contact introuvable.');
 		}
 		const isCreator = contact.createdBy === user._id;
@@ -309,7 +346,7 @@ export const setFollowUpFields = mutation({
 		// Les managers CRM voient tous les contacts de leur périmètre : ils doivent
 		// pouvoir passer un RDV en annulé/déballé (avec raison) ou vendu, même sur
 		// un RDV qu'ils n'ont ni créé ni suivi.
-		if (!isCreator && !isLinked && !canViewAllCrm(user)) {
+		if (!isCreator && !isLinked && !(await canReadAsManager(ctx, user, contact))) {
 			throw new Error('Non autorisé.');
 		}
 
@@ -321,17 +358,13 @@ export const setFollowUpFields = mutation({
 		// commercial (« Attribuer à… ») ne doit pas effacer son statut vendu /
 		// déballé / annulé, sinon le RDV traité disparaît des chiffres.
 		const status =
-			args.status === undefined
-				? fu.status
-				: args.status === ''
-					? undefined
-					: args.status;
+			args.status === undefined ? fu.status : args.status === '' ? undefined : args.status;
 		const target = args.commercial
 			? ((await ctx.db.query('users').collect()).find(
 					(u) => displayName(u).toLowerCase() === args.commercial?.trim().toLowerCase()
 				) ?? null)
 			: null;
-		const patch: { followUp: typeof fu } = {
+		const patch: { followUp: typeof fu; statut?: 'actif' } = {
 			followUp: {
 				type: fu.type,
 				date: fu.date,
@@ -349,8 +382,7 @@ export const setFollowUpFields = mutation({
 				nonVenteCode: args.nonVenteCode !== undefined ? args.nonVenteCode : fu.nonVenteCode,
 				annulationReason:
 					args.annulationReason !== undefined ? args.annulationReason : fu.annulationReason,
-				annulationCode:
-					args.annulationCode !== undefined ? args.annulationCode : fu.annulationCode,
+				annulationCode: args.annulationCode !== undefined ? args.annulationCode : fu.annulationCode,
 				// Date d'annulation : posée à la première mise en « annulé », conservée
 				// ensuite (y compris si le RDV repasse programmé puis est ré-annulé).
 				annulationDate:
@@ -367,7 +399,169 @@ export const setFollowUpFields = mutation({
 				throw new Error('Non autorisé pour cette agence.');
 			}
 		}
+		// Repasser un RDV en « programmé » rouvre le dossier : sinon il resterait
+		// marqué traité, donc absent de l'agenda et des listes de suivi.
+		if (status === undefined && contact.statut === 'traité') {
+			patch.statut = 'actif';
+		}
 		await ctx.db.patch(args.contactId, patch);
+	}
+});
+
+// Report rapide d'un suivi depuis le bandeau de la fiche : on ne change que la
+// date (et l'heure), sans passer par le formulaire. Quand l'échéance en place a
+// plus de 30 jours, elle est archivée dans `rdvHistory` et la nouvelle devient
+// un nouveau rendez-vous (ou rappel) : l'ancien n'est pas effacé, le nouveau
+// compte comme une nouvelle prise. En deçà de 30 jours, c'est un simple report.
+// Un RDV peut aussi être transformé en rappel : le rendez-vous d'origine est
+// archivé avec sa date de prise et continue de compter dans les statistiques.
+const DELAI_NOUVEAU_SUIVI_MS = 30 * 86_400_000;
+
+export const replanifierSuivi = mutation({
+	args: {
+		contactId: v.id('contacts'),
+		date: v.string(),
+		time: v.optional(v.string()),
+		// Transforme le RDV en rappel tout en gardant le rendez-vous d'origine
+		// dans les statistiques.
+		enRappel: v.optional(v.boolean()),
+		// Ajoute un nouveau RDV sans supprimer le précédent (compté en plus).
+		nouveauRdv: v.optional(v.boolean())
+	},
+	handler: async (ctx, args) => {
+		const user = await getCurrentUser(ctx);
+		const contact = await ctx.db.get(args.contactId);
+		if (!contact || contact.deletedAt) {
+			throw new Error('Contact introuvable.');
+		}
+		const fu = contact.followUp;
+		if (!fu || !fu.date) {
+			throw new Error('Aucune échéance à reporter.');
+		}
+		const isCreator = contact.createdBy === user._id;
+		const myName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim().toLowerCase();
+		const isLinked = !!fu.commercial && fu.commercial.trim().toLowerCase() === myName;
+		if (!isCreator && !isLinked && !(await canReadAsManager(ctx, user, contact))) {
+			throw new Error('Non autorisé.');
+		}
+		assertIsoDate(args.date);
+		const versRappel = args.enRappel === true && fu.type === 'rdv';
+		// Un nouveau RDV peut aussi être créé depuis un rappel (transformation).
+		const nouveauRdv = args.nouveauRdv === true && !versRappel;
+		const cible = versRappel ? 'rappel' : nouveauRdv ? 'rdv' : fu.type;
+		assertRdvNotOnSunday({ type: cible, date: args.date }, { type: fu.type, date: fu.date });
+
+		const time = versRappel ? undefined : (args.time ?? fu.time);
+
+		const oldMs = Date.parse(`${fu.date}T12:00:00`);
+		const echeanceAncienne = Number.isFinite(oldMs) && oldMs < Date.now() - DELAI_NOUVEAU_SUIVI_MS;
+		// Un nouveau RDV est créé même si la date ne change pas (échéance de plus
+		// de 30 jours ou action explicite).
+		const creerNouveau = !versRappel && (nouveauRdv || (echeanceAncienne && fu.type === 'rdv'));
+		const nouveauRappel = !versRappel && !creerNouveau && echeanceAncienne && fu.type === 'rappel';
+		if (!versRappel && !creerNouveau && !nouveauRappel && args.date === fu.date && time === fu.time)
+			return;
+
+		// Transformation en rappel : on archive le RDV d'origine à sa date de
+		// prise (et non à la date du report) pour qu'il reste compté comme RDV.
+		if (versRappel) {
+			const history = contact.rdvHistory ?? [];
+			const last = history[history.length - 1];
+			const lastAt = typeof last === 'number' ? last : last?.at;
+			const prise = lastAt ?? contact.dateContact ?? contact._creationTime;
+			const lastEstRdv = !!last && (typeof last === 'number' || last.type !== 'rappel');
+			const entree = {
+				at: prise,
+				type: 'rdv' as const,
+				reason: (typeof last === 'object' && last?.reason) || 'transformé en rappel',
+				...traceRdvClos(fu)
+			};
+			await ctx.db.patch(args.contactId, {
+				statut: 'actif',
+				followUp: {
+					type: 'rappel',
+					date: args.date,
+					commercial: fu.commercial,
+					commercialId: fu.commercialId
+				},
+				rdvHistory: lastEstRdv ? [...history.slice(0, -1), entree] : [...history, entree]
+			});
+			return;
+		}
+
+		// Nouveau rendez-vous : on archive le RDV précédent avec son issue, puis
+		// on ajoute une nouvelle prise. L'ancien reste dans l'historique et dans
+		// les chiffres — il n'est jamais supprimé.
+		if (creerNouveau) {
+			// Transformation d'un rappel en rendez-vous. Si le rappel vient d'un
+			// RDV transformé, on réactive ce RDV archivé (même prise, pas de
+			// double comptage) ; sinon on ajoute une nouvelle prise.
+			if (fu.type === 'rappel') {
+				const history = contact.rdvHistory ?? [];
+				const aRdvArchive = history.some((e) => typeof e !== 'object' || e.type !== 'rappel');
+				await ctx.db.patch(args.contactId, {
+					statut: 'actif',
+					followUp: {
+						type: 'rdv',
+						date: args.date,
+						time,
+						commercial: fu.commercial,
+						commercialId: fu.commercialId
+					},
+					rdvHistory: aRdvArchive ? history : [...history, { at: Date.now(), type: 'rdv' as const }]
+				});
+				return;
+			}
+			const history = contact.rdvHistory ?? [];
+			const last = history[history.length - 1];
+			const lastAt = typeof last === 'number' ? last : last?.at;
+			const prise = lastAt ?? contact.dateContact ?? contact._creationTime;
+			const lastEstRdv = !!last && (typeof last === 'number' || last.type !== 'rappel');
+			const archive = {
+				at: prise,
+				type: 'rdv' as const,
+				...(typeof last === 'object' && last?.reason ? { reason: last.reason } : {}),
+				...traceRdvClos(fu)
+			};
+			const base = lastEstRdv ? [...history.slice(0, -1), archive] : [...history, archive];
+			await ctx.db.patch(args.contactId, {
+				statut: 'actif',
+				followUp: {
+					...fu,
+					date: args.date,
+					time,
+					// Un nouveau RDV repart ouvert ; une confortation d'origine ne
+					// contamine pas la nouvelle prise.
+					motif: fu.motif === 'confortation' ? undefined : fu.motif,
+					status: undefined,
+					nonVenteReason: undefined,
+					nonVenteCode: undefined,
+					annulationReason: undefined,
+					annulationCode: undefined,
+					annulationDate: undefined
+				},
+				rdvHistory: [...base, { at: Date.now(), type: 'rdv' as const }]
+			});
+			return;
+		}
+
+		// Report d'un rappel de plus de 30 jours : nouveau rappel, sans toucher
+		// aux RDV conservés.
+		if (nouveauRappel) {
+			await ctx.db.patch(args.contactId, {
+				statut: 'actif',
+				followUp: { ...fu, date: args.date, time },
+				rdvHistory: [...(contact.rdvHistory ?? []), { at: Date.now(), type: 'rappel' as const }]
+			});
+			return;
+		}
+
+		// Simple report : seule l'échéance change, et le dossier redevient actif
+		// s'il avait été marqué traité (sinon il resterait absent de l'agenda).
+		await ctx.db.patch(args.contactId, {
+			statut: 'actif',
+			followUp: { ...fu, date: args.date, time }
+		});
 	}
 });
 
@@ -439,7 +633,12 @@ export const markPrinted = mutation({
 		const isLinked =
 			!!contact.followUp?.commercial && contact.followUp.commercial.trim().toLowerCase() === myName;
 		const sameAgency = !!contact.agencyId && contact.agencyId === user.agencyId;
-		if (contact.createdBy !== user._id && !isLinked && !sameAgency && !canViewAllCrm(user)) {
+		if (
+			contact.createdBy !== user._id &&
+			!isLinked &&
+			!sameAgency &&
+			!(await canReadAsManager(ctx, user, contact))
+		) {
 			throw new Error('Non autorisé.');
 		}
 		await ctx.db.patch(contactId, {
@@ -450,11 +649,22 @@ export const markPrinted = mutation({
 
 // Contacts visibles par l'utilisateur connecté, triés par date de suivi (rappel / RDV).
 // Les contacts devenus clients (isClient) sont exclus par défaut — ils n'apparaissent
-// que dans l'onglet Clients. L'agenda passe includeClients pour garder leurs RDV visibles.
+// que dans l'onglet Clients. Exception : un client à qui on vient de fixer un
+// nouveau RDV/rappel ouvert revient dans la liste Contacts tant que ce suivi
+// n'est pas clos. L'agenda passe includeClients pour garder tous leurs RDV visibles.
 //
 // Accès : un commercial ne voit que ses propres contacts. Les managers (animateur,
 // directeur d'agence, directeur de zone, administrateur) voient tous les contacts de
 // leur périmètre et peuvent les filtrer par personne (personId, un commercial du périmètre).
+// Un client reste visible dans Contacts tant qu'un suivi est ouvert ; dès
+// qu'il est annulé, déballé, à reprogrammer, vendu, ou le contact traité, la
+// ligne disparaît (le client reste dans l'onglet Clients).
+function visibleInContacts(c: Doc<'contacts'>): boolean {
+	if (!c.isClient) return true;
+	if (c.statut === 'traité') return false;
+	return !!c.followUp?.date && !c.followUp?.status;
+}
+
 export const list = query({
 	args: {
 		includeClients: v.optional(v.boolean()),
@@ -498,9 +708,7 @@ export const list = query({
 				if (scopeIds !== null && !scopeIds.has(c.agencyId)) return false;
 				// Une fiche supprimée n'apparaît que dans l'onglet Archives.
 				if (args.archived ? !c.deletedAt : !!c.deletedAt) return false;
-				if (args.includeClients || !c.isClient) {
-					// ok
-				} else return false;
+				if (!args.includeClients && !visibleInContacts(c)) return false;
 				if (filterUser && c.createdBy !== filterUser._id) return false;
 				return true;
 			});
@@ -541,7 +749,7 @@ export const list = query({
 		if (args.archived) return [];
 		return contacts
 			.filter((c) => !c.deletedAt)
-			.filter((c) => args.includeClients || !c.isClient)
+			.filter((c) => args.includeClients || visibleInContacts(c))
 			.map((contact) => ({ ...contact, createdByName }))
 			.sort((a, b) => {
 				const dateA = a.followUp?.date ?? '9999-99-99';
@@ -564,7 +772,7 @@ export const getById = query({
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
 		const contact = await ctx.db.get(args.contactId);
-		if (!contact) {
+		if (!contact || contact.deletedAt) {
 			throw new Error('Contact introuvable.');
 		}
 		const isCreator = contact.createdBy === user._id;
@@ -599,6 +807,120 @@ async function canReadAsManager(
 	return scopeIds === null || scopeIds.has(contact.agencyId);
 }
 
+// Supprime le rendez-vous / rappel en cours sans toucher à la fiche : un client
+// conserve ses ventes, son historique et ses autres informations. Un RDV ouvert
+// (sans issue) qui n'a donc pas eu lieu est retiré des statistiques : sa prise
+// est effacée de l'historique. Pour un RDV clos (vendu, déballé, annulé…), son
+// issue est d'abord figée dans l'historique afin de ne pas fausser les
+// statistiques : la prise reste comptée.
+export const supprimerSuivi = mutation({
+	args: { contactId: v.id('contacts') },
+	handler: async (ctx, args) => {
+		const user = await getCurrentUser(ctx);
+		const contact = await ctx.db.get(args.contactId);
+		if (!contact || contact.deletedAt) {
+			throw new Error('Contact introuvable.');
+		}
+		const fu = contact.followUp;
+		if (!fu || !fu.date) {
+			throw new Error('Aucun rendez-vous à supprimer.');
+		}
+		const isCreator = contact.createdBy === user._id;
+		const myName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim().toLowerCase();
+		const isLinked =
+			fu.commercialId === user._id ||
+			(!!fu.commercial && fu.commercial.trim().toLowerCase() === myName);
+		// Comme pour changer le statut : le créateur, le commercial du RDV et les
+		// managers du périmètre peuvent retirer le rendez-vous.
+		if (!isCreator && !isLinked && !(await canReadAsManager(ctx, user, contact))) {
+			throw new Error('Non autorisé.');
+		}
+
+		const patch: { followUp?: undefined; rdvHistory?: Doc<'contacts'>['rdvHistory'] } = {
+			followUp: undefined
+		};
+		const history = contact.rdvHistory ?? [];
+		if (fu.status) {
+			// Le RDV était clos : on fige son issue dans l'historique avant de
+			// l'effacer, pour que « RDV traités » et le binôme restent justes.
+			const last = history[history.length - 1];
+			const lastAt = typeof last === 'number' ? last : last?.at;
+			const entree = {
+				at: lastAt ?? contact.dateContact ?? contact._creationTime,
+				type: 'rdv' as const,
+				...traceRdvClos(fu)
+			};
+			const lastEstRdv = last !== undefined && (typeof last === 'number' || last.type !== 'rappel');
+			patch.rdvHistory = lastEstRdv ? [...history.slice(0, -1), entree] : [...history, entree];
+		} else if (fu.type === 'rappel') {
+			// Un rappel n'entre pas dans les statistiques de RDV : on retire sa
+			// trace pour qu'il ne reste pas dans l'historique de la fiche.
+			const last = history[history.length - 1];
+			if (last && typeof last === 'object' && last.type === 'rappel') {
+				patch.rdvHistory = history.slice(0, -1);
+			}
+		} else {
+			// RDV ouvert supprimé : il n'a pas eu lieu. On retire aussi sa prise
+			// de l'historique, sinon elle resterait comptée dans le total des RDV
+			// pris (accueil, direction) alors que la fiche n'a plus de rendez-vous.
+			const last = history[history.length - 1];
+			if (last !== undefined && (typeof last === 'number' || last.type !== 'rappel')) {
+				patch.rdvHistory = history.slice(0, -1);
+			}
+		}
+
+		await ctx.db.patch(args.contactId, patch);
+	}
+});
+
+// Crée un rendez-vous ou un rappel sur une fiche qui n'en a plus (par exemple
+// un client dont on vient de supprimer le RDV). Mêmes droits que la suppression
+// du suivi : créateur, commercial rattaché et managers du périmètre.
+export const creerSuivi = mutation({
+	args: {
+		contactId: v.id('contacts'),
+		type: v.union(v.literal('rdv'), v.literal('rappel')),
+		date: v.string(),
+		time: v.optional(v.string())
+	},
+	handler: async (ctx, args) => {
+		const user = await getCurrentUser(ctx);
+		const contact = await ctx.db.get(args.contactId);
+		if (!contact || contact.deletedAt) {
+			throw new Error('Contact introuvable.');
+		}
+		assertIsoDate(args.date);
+		const isCreator = contact.createdBy === user._id;
+		const myName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim().toLowerCase();
+		const isLinked =
+			contact.followUp?.commercialId === user._id ||
+			(!!contact.followUp?.commercial &&
+				contact.followUp.commercial.trim().toLowerCase() === myName);
+		if (!isCreator && !isLinked && !(await canReadAsManager(ctx, user, contact))) {
+			throw new Error('Non autorisé.');
+		}
+		assertRdvNotOnSunday({ type: args.type, date: args.date }, contact.followUp);
+
+		const rdvHistory =
+			args.type === 'rdv'
+				? [...(contact.rdvHistory ?? []), { at: Date.now(), type: 'rdv' as const }]
+				: contact.rdvHistory;
+		await ctx.db.patch(args.contactId, {
+			// Une fiche traitée qui reçoit un nouveau suivi doit revenir dans les
+			// listes et dans l'agenda.
+			statut: 'actif',
+			followUp: {
+				type: args.type,
+				date: args.date,
+				...(args.type === 'rdv' && args.time ? { time: args.time } : {}),
+				...(contact.followUp?.commercial ? { commercial: contact.followUp.commercial } : {}),
+				...(contact.followUp?.commercialId ? { commercialId: contact.followUp.commercialId } : {})
+			},
+			rdvHistory
+		});
+	}
+});
+
 // Supprime un contact (créateur ou manager). Le RDV/rappel lié (followUp) part
 // avec le contact ; si le contact est client, ses ventes sont supprimées aussi.
 export const remove = mutation({
@@ -611,7 +933,10 @@ export const remove = mutation({
 		}
 		// Le créateur du contact ou un manager (admin / directeur de zone /
 		// directeur d'agence) peut archiver la fiche.
-		if (contact.createdBy !== user._id && !canManageEmployes(user)) {
+		if (
+			contact.createdBy !== user._id &&
+			!(canManageEmployes(user) && (await canReadAsManager(ctx, user, contact)))
+		) {
 			throw new Error('Non autorisé.');
 		}
 		if (contact.deletedAt) return;
@@ -663,19 +988,40 @@ export const findDoublons = query({
 		const user = await getCurrentUser(ctx);
 		const agencyIds = await visibleAgencyIds(ctx, user);
 		const phoneKey = phoneKeyOf(args.phone);
-		const name = args.name?.trim().toLowerCase() ?? '';
-		if (!phoneKey && name.length < 3) return [];
+		const nameKey = nameKeyOf(args.name);
+		if (!phoneKey && nameKey.length < 3) return [];
 
-		const contacts = await ctx.db.query('contacts').collect();
-		return contacts
-			.filter((c) => {
-				if (c.deletedAt) return false;
-				if (c._id === args.excludeId) return false;
-				if (agencyIds !== null && (!c.agencyId || !agencyIds.has(c.agencyId))) return false;
-				const samePhone = !!phoneKey && phoneKeyOf(c.phone) === phoneKey;
-				const sameName = name.length >= 3 && c.name.trim().toLowerCase() === name;
-				return samePhone || sameName;
-			})
+		const scopes =
+			agencyIds === null
+				? (await ctx.db.query('agences').collect()).map((agency) => agency._id)
+				: [...agencyIds];
+		const candidates = await Promise.all(
+			scopes.flatMap((agencyId) => [
+				...(phoneKey
+					? [
+							ctx.db
+								.query('contacts')
+								.withIndex('by_agency_phone_key', (q) =>
+									q.eq('agencyId', agencyId).eq('phoneKey', phoneKey)
+								)
+								.collect()
+						]
+					: []),
+				...(nameKey.length >= 3
+					? [
+							ctx.db
+								.query('contacts')
+								.withIndex('by_agency_name_key', (q) =>
+									q.eq('agencyId', agencyId).eq('nameKey', nameKey)
+								)
+								.collect()
+						]
+					: [])
+			])
+		);
+		const unique = new Map(candidates.flat().map((contact) => [contact._id, contact]));
+		return [...unique.values()]
+			.filter((c) => !c.deletedAt && c._id !== args.excludeId)
 			.slice(0, 8)
 			.map((c) => ({
 				_id: c._id,
@@ -685,6 +1031,24 @@ export const findDoublons = query({
 				isClient: !!c.isClient,
 				createdAt: c.dateContact ?? c._creationTime
 			}));
+	}
+});
+
+// Complète les clés normalisées des contacts historiques avant d'utiliser les
+// nouveaux index de détection des doublons.
+export const backfillSearchKeys = internalMutation({
+	args: { paginationOpts: paginationOptsValidator },
+	handler: async (ctx, { paginationOpts }) => {
+		const page = await ctx.db.query('contacts').order('asc').paginate(paginationOpts);
+		let updated = 0;
+		for (const contact of page.page) {
+			const phoneKey = phoneKeyOf(contact.phone);
+			const nameKey = nameKeyOf(contact.name);
+			if (contact.phoneKey === phoneKey && contact.nameKey === nameKey) continue;
+			await ctx.db.patch(contact._id, { phoneKey, nameKey });
+			updated++;
+		}
+		return { updated, isDone: page.isDone, continueCursor: page.continueCursor };
 	}
 });
 
@@ -699,9 +1063,21 @@ export const doublonsGroupes = query({
 		const user = await getCurrentUser(ctx);
 		if (!canManageEmployes(user)) return [];
 		const agencyIds = await visibleAgencyIds(ctx, user);
-		const contacts = (await ctx.db.query('contacts').collect()).filter((c) => {
+		const scopedContacts =
+			agencyIds === null
+				? await ctx.db.query('contacts').collect()
+				: (
+						await Promise.all(
+							[...agencyIds].map((agencyId) =>
+								ctx.db
+									.query('contacts')
+									.withIndex('by_agency', (q) => q.eq('agencyId', agencyId))
+									.collect()
+							)
+						)
+					).flat();
+		const contacts = scopedContacts.filter((c) => {
 			if (c.deletedAt) return false;
-			if (agencyIds !== null && (!c.agencyId || !agencyIds.has(c.agencyId))) return false;
 			return true;
 		});
 
@@ -717,7 +1093,7 @@ export const doublonsGroupes = query({
 		const groups = new Map<string, Ligne[]>();
 		for (const c of contacts) {
 			const phoneKey = phoneKeyOf(c.phone);
-			const nameKey = c.name.trim().toLowerCase();
+			const nameKey = nameKeyOf(c.name);
 			// Le téléphone est la clé la plus fiable ; le nom seul peut réunir
 			// deux homonymes, d'où le suffixe d'agence.
 			const key = phoneKey
@@ -879,7 +1255,7 @@ export const update = mutation({
 	handler: async (ctx, args) => {
 		const user = await getCurrentUser(ctx);
 		const contact = await ctx.db.get(args.contactId);
-		if (!contact) {
+		if (!contact || contact.deletedAt) {
 			throw new Error('Contact introuvable.');
 		}
 		// Le commercial peut corriger sa fiche et l'issue de son RDV. Les autres
@@ -902,6 +1278,7 @@ export const update = mutation({
 
 		const patch: {
 			name?: string;
+			nameKey?: string;
 			civilites?: ('M.' | 'Mme' | 'Melle')[];
 			qualif?: Record<string, unknown>;
 			address?: string;
@@ -933,7 +1310,12 @@ export const update = mutation({
 			dateContact?: number;
 			createdBy?: Id<'users'>;
 		} = {};
-		if (args.name !== undefined) patch.name = args.name;
+		if (args.name !== undefined) {
+			const name = args.name.trim();
+			if (!name) throw new Error('Le nom du contact est requis.');
+			patch.name = name;
+			patch.nameKey = nameKeyOf(name);
+		}
 		if (args.civilites !== undefined) patch.civilites = args.civilites;
 		if (args.qualif !== undefined) patch.qualif = args.qualif;
 		if (args.address !== undefined) patch.address = args.address;
@@ -999,19 +1381,18 @@ export const update = mutation({
 		) {
 			patch.rdvHistory = [...(contact.rdvHistory ?? []), { at: Date.now() }];
 		} else if (args.followUp?.type === 'rappel' && contact.followUp?.type === 'rdv') {
+			// Le RDV d'origine reste archivé (et compté) même si la fiche n'avait
+			// pas encore d'historique : repli sur la date du contact.
 			const history = contact.rdvHistory ?? [];
-			if (history.length > 0) {
-				const last = history[history.length - 1];
-				const lastAt = typeof last === 'number' ? last : last.at;
-				patch.rdvHistory = [
-					...history.slice(0, -1),
-					{
-						at: lastAt,
-						reason: args.rdvSwitchReason || undefined,
-						...traceRdvClos(contact.followUp)
-					}
-				];
-			}
+			const last = history[history.length - 1];
+			const lastAt = typeof last === 'number' ? last : last?.at;
+			const entree = {
+				at: lastAt ?? contact.dateContact ?? contact._creationTime,
+				type: 'rdv' as const,
+				reason: args.rdvSwitchReason || undefined,
+				...traceRdvClos(contact.followUp)
+			};
+			patch.rdvHistory = history.length > 0 ? [...history.slice(0, -1), entree] : [entree];
 		}
 
 		await ctx.db.patch(args.contactId, patch);
@@ -1134,6 +1515,7 @@ export const fusionner = mutation({
 			longitude: principal.longitude ?? doublon.longitude,
 			phone: principal.phone ?? doublon.phone,
 			phoneKey: phoneKeyOf(principal.phone ?? doublon.phone),
+			nameKey: nameKeyOf(principal.name),
 			projet: principal.projet ?? doublon.projet,
 			source: principal.source ?? doublon.source,
 			note: principal.note ?? doublon.note,

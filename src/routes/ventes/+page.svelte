@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
 	import { Download, Receipt, Search } from '@lucide/svelte';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
@@ -29,7 +28,6 @@
 		confortationLabel,
 		fiStatutOf,
 		paiementClass,
-		PUCE_FINE,
 		suiviDeVente,
 		suiviLabel,
 		prenoms
@@ -58,6 +56,17 @@
 	// Filtre rapide sur les dossiers qui demandent une relance.
 	type Filtre = 'toutes' | 'aConforter' | 'fiAttente' | 'fiRefuse';
 	let filtre = $state<Filtre>('toutes');
+
+	// Filtre d'annulation, indépendant des relances : on peut masquer les
+	// dossiers annulés, ou ne voir qu'eux. « Actives » par défaut : la liste
+	// s'ouvre sur les dossiers qui demandent encore un suivi.
+	type Annulation = 'toutes' | 'actives' | 'annulees';
+	let annulation = $state<Annulation>('actives');
+	const OPTIONS_ANNULATION = [
+		{ key: 'toutes' as const, label: 'Toutes' },
+		{ key: 'actives' as const, label: 'Actives' },
+		{ key: 'annulees' as const, label: 'Annulées' }
+	];
 
 	const lignes = $derived(
 		(clients.data ?? []).flatMap((client) =>
@@ -111,13 +120,15 @@
 	const commercialOf = (vente: { vendeurDisplay?: string; vendeurName: string }) =>
 		prenoms(commercialFull(vente));
 	const produitsOf = (vente: { produits: { produit: string }[] }) =>
-		[...new Set(vente.produits.map((p) => p.produit))].join(', ');
+		[...new Set(vente.produits.map((p) => (p.produit.toLocaleLowerCase('fr-FR').includes('photovoltaïque') ? 'PV' : p.produit)))].join(', ');
 
 	// Pas horizontal serré et puces compactes : le tableau (9 colonnes) tient
 	// dans la carte sans défilement latéral.
 	const CELL = 'px-2.5 py-3';
 	const HEAD =
-		'px-2.5 py-2.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase';
+		'h-9 px-2.5 py-2 text-[10.5px] font-bold tracking-[0.08em] whitespace-nowrap text-muted-foreground uppercase';
+	const PILL =
+		'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold whitespace-nowrap';
 	const paiementCourt = (paiement: string | null | undefined): string =>
 		paiement === 'financement' ? 'Financement' : paiement === 'comptant' ? 'Comptant' : '—';
 	const statutLabel = (statut?: string | null) =>
@@ -144,6 +155,8 @@
 			if (filtre === 'aConforter' && !estAConforter(ligne)) return false;
 			if (filtre === 'fiAttente' && !estFiAttente(ligne)) return false;
 			if (filtre === 'fiRefuse' && !estFiRefuse(ligne)) return false;
+			if (annulation === 'actives' && !estActive(ligne)) return false;
+			if (annulation === 'annulees' && estActive(ligne)) return false;
 			return (
 				!q ||
 				ligne.contact.name.toLowerCase().includes(q) ||
@@ -206,60 +219,119 @@
 </script>
 
 <div class="space-y-5">
-	<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
-		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
-			<div class="min-w-0">
-				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/ventes']}</span>
-					Ventes
-				</CardTitle>
+	<Card class="gap-0 rounded-[22px] border-0 bg-card py-0 shadow-none">
+		<CardHeader
+			class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-brand/[0.06] via-transparent to-transparent px-5 py-4"
+		>
+			<div class="flex min-w-0 items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+					<Receipt class="size-4" strokeWidth={1.9} />
+				</span>
+				<div class="min-w-0">
+					<CardTitle class="flex items-center gap-2 text-[15px] font-semibold">
+						Ventes
+						<Badge
+							variant="secondary"
+							class="rounded-full bg-card2 px-2.5 text-[11px] font-bold tabular-nums"
+						>
+							{ventesFiltrees.length}
+						</Badge>
+					</CardTitle>
+					<p class="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+						Suivi des contrats, financements, métrages et poses
+					</p>
+				</div>
 			</div>
 			<div class="flex items-center gap-2">
-				<Badge variant="secondary" class="rounded-full bg-card2 px-2.5">
-					{ventesFiltrees.length}
-				</Badge>
+				{#if ventesFiltrees.length > 0}
+					<div
+						class="hidden h-9 items-center gap-2 rounded-full bg-card2 px-3.5 text-[12px] tabular-nums sm:flex"
+					>
+						<span class="text-[10.5px] font-bold tracking-wider text-muted-foreground uppercase">
+							Total TTC
+						</span>
+						<span class="font-bold text-foreground">{fmt(totalTTC)} €</span>
+					</div>
+				{/if}
 				<Button variant="outline" size="sm" class="hidden gap-1.5" onclick={exporter}>
 					<Download class="size-3.5" /> CSV
 				</Button>
 			</div>
 		</CardHeader>
+
 		<CardContent class="px-5 pt-4 pb-5">
-			<div class="mb-3 flex flex-wrap items-center gap-2">
-				{#each filtres as f (f.key)}
-					<button
-						type="button"
-						onclick={() => (filtre = f.key)}
-						class={[
-							'rounded-full px-3 py-1 text-[12px] font-semibold transition-colors',
-							filtre === f.key
-								? 'bg-ink text-background'
-								: 'bg-card2 text-muted-foreground hover:bg-glass-3'
-						].join(' ')}
-					>
-						{f.label}
-						<span class="ml-1 tabular-nums opacity-70">{f.count}</span>
-					</button>
-				{/each}
+			<div class="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
+				<div class="inline-flex flex-wrap items-center gap-1 rounded-full bg-card2 p-1">
+					{#each filtres as f (f.key)}
+						<button
+							type="button"
+							onclick={() => (filtre = f.key)}
+							class={[
+								'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all',
+								filtre === f.key
+									? 'bg-primary text-primary-foreground shadow-xs'
+									: 'text-muted-foreground hover:bg-card hover:text-foreground'
+							].join(' ')}
+						>
+							{f.label}
+							<span
+								class={[
+									'rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums',
+									filtre === f.key
+										? 'bg-primary-foreground/15 text-primary-foreground'
+										: 'bg-glass-3 text-muted-foreground'
+								].join(' ')}
+							>
+								{f.count}
+							</span>
+						</button>
+					{/each}
+				</div>
+
+				<div class="relative inline-grid h-10 grid-cols-3 gap-1 rounded-full bg-card2 p-1">
+					{#each OPTIONS_ANNULATION as o (o.key)}
+						<button
+							type="button"
+							onclick={() => (annulation = o.key)}
+							aria-pressed={annulation === o.key}
+							class={[
+								'flex h-8 items-center justify-center rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-all',
+								annulation === o.key
+									? 'bg-primary text-primary-foreground shadow-xs'
+									: 'text-muted-foreground hover:bg-card hover:text-foreground'
+							].join(' ')}
+						>
+							{o.label}
+						</button>
+					{/each}
+				</div>
 			</div>
-			<div class="mb-4 flex flex-wrap items-center gap-2">
+
+			<div class="mb-4 flex flex-wrap items-center gap-2.5">
 				<PersonTabs bind:value={person} />
-				<div class="relative ml-auto">
+				<div class="relative ml-auto w-full sm:w-64">
 					<Search
-						class="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-						strokeWidth={1.7}
+						class="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+						strokeWidth={1.8}
 					/>
 					<Input
 						type="search"
 						placeholder="Rechercher un client, un commercial…"
 						bind:value={search}
-						class="h-9 w-64 rounded-full border-0 bg-card2 pr-3 pl-8 text-[13px] shadow-none focus-visible:ring-2 focus-visible:ring-ink/10"
+						class="h-10 w-full rounded-full border-0 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
 					/>
 				</div>
 			</div>
-			{#if !clients.isLoading && ventesFiltrees.length === 0}
-				<div class="flex flex-col items-center justify-center gap-2 py-14 text-center">
-					<p class="text-[13px] font-medium text-foreground">Aucune vente pour le moment.</p>
-					<p class="max-w-sm text-[13px] text-muted-foreground">
+
+			{#if !clients.isLoading && ventesFiltrees.length === 0 && !search.trim() && filtre === 'toutes'}
+				<div
+					class="flex flex-col items-center justify-center gap-2 rounded-2xl bg-card2/50 py-14 text-center"
+				>
+					<span class="grid size-10 place-items-center rounded-xl bg-brand/12 text-brand">
+						<Receipt class="size-5" strokeWidth={1.8} />
+					</span>
+					<p class="text-[13px] font-semibold text-foreground">Aucune vente pour le moment.</p>
+					<p class="max-w-sm text-[12.5px] text-muted-foreground">
 						Les ventes apparaissent ici dès qu'un dossier est vendu depuis la fiche d'un contact.
 					</p>
 				</div>
@@ -280,120 +352,133 @@
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{#each ventesFiltrees as vente (vente._id)}
-								{@const suivi = suiviDeVente(vente)}
-								<TableRow
-									class={[
-										'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-xl [&>td:last-child]:rounded-r-xl',
-										vente.statut === 'annulée'
-											? '[&:hover>td]:bg-red-500/16 [&>td]:bg-red-500/10'
-											: vente.statut === 'erreur'
-												? '[&:hover>td]:bg-orange-500/16 [&>td]:bg-orange-500/10'
-												: suivi === 'posée'
-													? '[&:hover>td]:bg-emerald-500/16 [&>td]:bg-emerald-500/10'
-													: '[&:hover>td]:bg-glass-3 [&>td]:bg-card2'
-									].join(' ')}
-									onclick={() => openFiche(vente.contact)}
-								>
-									<TableCell class={CELL}>
-										<span
-											class={[
-												PUCE_FINE,
-												vente.statut === 'annulée'
-													? 'bg-red-500/15 text-red-700 dark:text-red-300'
-													: vente.statut === 'erreur'
-														? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
-														: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-											].join(' ')}
-										>
-											{statutLabel(vente.statut)}
-										</span>
-									</TableCell>
-									<TableCell class={CELL}>
-										<span class={[PUCE_FINE, confortationClass(vente.confortee)].join(' ')}>
-											{confortationLabel(vente.confortee)}
-										</span>
-									</TableCell>
-									<TableCell class={CELL}>
-										{#if vente.paiement}
+							{#if clients.isLoading && !clients.data}
+								{#each [0, 1, 2, 3, 4] as row (row)}
+									<TableRow class="border-0 hover:bg-transparent">
+										<TableCell colspan={9} class="px-0 py-0.5">
+											<div
+												class="skeleton h-12 w-full rounded-xl"
+												style={`animation-delay: ${row * 70}ms`}
+											></div>
+										</TableCell>
+									</TableRow>
+								{/each}
+							{:else}
+								{#each ventesFiltrees as vente (vente._id)}
+									{@const suivi = suiviDeVente(vente)}
+									<TableRow
+										class={[
+											'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-xl [&>td:last-child]:rounded-r-xl',
+											vente.statut === 'annulée'
+												? '[&:hover>td]:bg-red-500/16 [&>td]:bg-red-500/10'
+												: vente.statut === 'erreur'
+													? '[&:hover>td]:bg-orange-500/16 [&>td]:bg-orange-500/10'
+													: suivi === 'posée'
+														? '[&:hover>td]:bg-emerald-500/16 [&>td]:bg-emerald-500/10'
+														: '[&:hover>td]:bg-glass-3 [&>td]:bg-card2'
+										].join(' ')}
+										onclick={() => openFiche(vente.contact)}
+									>
+										<TableCell class={CELL}>
 											<span
 												class={[
-													PUCE_FINE,
-													paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
+													PILL,
+													vente.statut === 'annulée'
+														? 'bg-red-500/15 text-red-700 dark:text-red-300'
+														: vente.statut === 'erreur'
+															? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+															: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
 												].join(' ')}
 											>
-												{paiementCourt(vente.paiement)}
+												{statutLabel(vente.statut)}
 											</span>
-										{:else}
-											<span class="text-[12.5px] text-muted-foreground">—</span>
-										{/if}
-									</TableCell>
-									<TableCell
-										class={[
-											CELL,
-											'hidden text-[12.5px] whitespace-nowrap text-muted-foreground lg:table-cell'
-										]}
-									>
-										{dateVente(vente.date)}
-									</TableCell>
-									<TableCell class={CELL}>
-										<span
-											class="block max-w-[5rem] truncate text-[12.5px] text-muted-foreground"
-											title={commercialFull(vente)}
-										>
-											{commercialOf(vente)}
-										</span>
-									</TableCell>
-									<TableCell class={CELL}>
-										<span
-											class="block max-w-[7.5rem] truncate text-[12.5px] font-medium text-foreground"
-											title={vente.contact.name}
-										>
-											{vente.contact.name}
-										</span>
-									</TableCell>
-									<TableCell class={[CELL, 'hidden 2xl:table-cell']}>
-										<span
-											class="block max-w-[8rem] truncate text-[12.5px] text-muted-foreground"
-											title={produitsOf(vente)}
-										>
-											{produitsOf(vente) || '—'}
-										</span>
-									</TableCell>
-									<TableCell class={CELL}>
-										<VenteParcours {vente} />
-									</TableCell>
-									<TableCell class={[CELL, 'text-right whitespace-nowrap']}>
-										<div class="flex flex-col items-end leading-tight">
-											<span class="text-[12.5px] font-semibold text-foreground tabular-nums">
-												{fmt(vente.totalTTC)} €
+										</TableCell>
+										<TableCell class={CELL}>
+											<span class={[PILL, confortationClass(vente.confortee)].join(' ')}>
+												{confortationLabel(vente.confortee)}
 											</span>
-											<span class="text-[10.5px] text-muted-foreground tabular-nums">
-												{fmt(vente.totalHT)} € HT
+										</TableCell>
+										<TableCell class={CELL}>
+											{#if vente.paiement}
+												<span
+													class={[
+														PILL,
+														paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
+													].join(' ')}
+												>
+													{paiementCourt(vente.paiement)}
+												</span>
+											{:else}
+												<span class="text-[12.5px] text-muted-foreground">—</span>
+											{/if}
+										</TableCell>
+										<TableCell
+											class={[
+												CELL,
+												'hidden text-[12.5px] whitespace-nowrap text-muted-foreground tabular-nums lg:table-cell'
+											].join(' ')}
+										>
+											{dateVente(vente.date)}
+										</TableCell>
+						<TableCell class={[CELL, 'min-w-[9rem] whitespace-normal'].join(' ')}>
+											<span
+								class="block whitespace-normal break-words text-[12px] leading-snug text-muted-foreground"
+												title={commercialFull(vente)}
+											>
+												{commercialOf(vente)}
 											</span>
-										</div>
-									</TableCell>
-								</TableRow>
-							{/each}
-							{#if ventesFiltrees.length === 0}
-								<TableRow class="border-transparent hover:bg-transparent">
-									<TableCell
-										colspan={9}
-										class="px-4 py-8 text-center text-[13px] text-muted-foreground"
-									>
-										Aucune vente ne correspond à la recherche.
-									</TableCell>
-								</TableRow>
+										</TableCell>
+										<TableCell class={CELL}>
+											<span
+												class="block max-w-[7.5rem] truncate text-[13px] font-semibold text-foreground"
+												title={vente.contact.name}
+											>
+												{vente.contact.name}
+											</span>
+										</TableCell>
+										<TableCell class={[CELL, 'hidden 2xl:table-cell'].join(' ')}>
+											<span
+												class="block max-w-[8rem] truncate text-[12.5px] text-muted-foreground"
+												title={produitsOf(vente)}
+											>
+												{produitsOf(vente) || '—'}
+											</span>
+										</TableCell>
+										<TableCell class={CELL}>
+											<VenteParcours {vente} />
+										</TableCell>
+										<TableCell class={[CELL, 'text-right whitespace-nowrap'].join(' ')}>
+											<div class="flex flex-col items-end leading-tight">
+												<span class="text-[13px] font-bold text-foreground tabular-nums">
+													{fmt(vente.totalTTC)} €
+												</span>
+												<span class="text-[10.5px] text-muted-foreground tabular-nums">
+													{fmt(vente.totalHT)} € HT
+												</span>
+											</div>
+										</TableCell>
+									</TableRow>
+								{/each}
+								{#if ventesFiltrees.length === 0}
+									<TableRow class="border-transparent hover:bg-transparent">
+										<TableCell
+											colspan={9}
+											class="px-4 py-12 text-center text-[12.5px] text-muted-foreground"
+										>
+											Aucune vente ne correspond aux filtres ou à la recherche.
+										</TableCell>
+									</TableRow>
+								{/if}
 							{/if}
 						</TableBody>
 					</Table>
 				</div>
 
 				<div
-					class="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card2/40 px-3 py-2.5"
+					class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card2/60 px-4 py-2.5"
 				>
-					<span class="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-						Total
+					<span class="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+						Total ({ventesFiltrees.length} dossier{ventesFiltrees.length > 1 ? 's' : ''})
 					</span>
 					<span class="flex items-baseline gap-3 text-[12.5px] tabular-nums">
 						<span class="text-muted-foreground">{fmt(totalHT)} € HT</span>

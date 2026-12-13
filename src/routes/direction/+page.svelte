@@ -115,19 +115,19 @@
 	}
 </script>
 
-<div class="space-y-5">
+<div class="space-y-4">
 	{#if !autorise}
-		<Card class="rounded-2xl border-0 py-8 shadow-none">
+		<Card class="rounded-[22px] border border-line/80 bg-card py-8 shadow-sm shadow-black/[0.025]">
 			<CardContent class="text-center text-[13px] text-muted-foreground">
 				La vue Direction est réservée aux managers (directeur d'agence, directeur de zone, animateur
 				de zone, administrateur).
 			</CardContent>
 		</Card>
 	{:else}
-		<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+		<Card class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]">
 			<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 				<div class="min-w-0">
-					<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
+					<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 						<span class="text-[15px] leading-none" aria-hidden="true"
 							>{pageEmojis['/direction']}</span
 						>
@@ -136,7 +136,7 @@
 							>{moisLisible}</span
 						>
 					</CardTitle>
-					<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
+					<p class="mt-1 pl-6 text-[12px] font-medium text-muted-foreground">
 						Pilotage des agences et des commerciaux
 					</p>
 				</div>

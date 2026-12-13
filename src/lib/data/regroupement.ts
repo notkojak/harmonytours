@@ -203,11 +203,31 @@ function autreCommune(commune: string, communeExclue: string): boolean {
 	return normaliser(commune) !== normaliser(communeExclue);
 }
 
-/** Pose calée à midi : un décalage de fuseau ne change pas le jour affiché. */
-function pose(dansJours: number): number {
-	const d = new Date();
-	d.setHours(12, 0, 0, 0);
-	return d.getTime() + dansJours * JOUR_MS;
+/** Mois proposé par défaut : celui du regroupement à +75 jours. */
+export function moisParDefaut(): number {
+	return new Date(Date.now() + DELAI_JOURS * JOUR_MS).getMonth() + 1;
+}
+
+/**
+ * Premier jour de pose du mois choisi. Un mois déjà passé bascule sur l'année
+ * suivante ; le mois en cours démarre une semaine plus tard pour ne pas poser
+ * un chantier dans le passé.
+ */
+export function debutDuRegroupement(mois: number): number {
+	const maintenant = new Date();
+	const aujourdhui = new Date(
+		maintenant.getFullYear(),
+		maintenant.getMonth(),
+		maintenant.getDate(),
+		12
+	).getTime();
+	const ceMois = maintenant.getMonth() + 1;
+	const annee = mois >= ceMois ? maintenant.getFullYear() : maintenant.getFullYear() + 1;
+	const premier = new Date(annee, mois - 1, 3, 12).getTime();
+	if (annee === maintenant.getFullYear() && mois === ceMois) {
+		return Math.max(premier, aujourdhui + 7 * JOUR_MS);
+	}
+	return premier;
 }
 
 /** Distance à vol d'oiseau, en mètres. */
@@ -268,7 +288,8 @@ function semerAutour(centre: [number, number]): { p: PoseProgrammee; distance: n
 export function chantiersProgrammes(
 	centre: [number, number],
 	communeExclue = '',
-	famille = ''
+	famille = '',
+	mois = moisParDefaut()
 ): ChantierProgramme[] {
 	const dansLeRayon = PLANNING.map((p) => ({ p, distance: distanceM(centre, p.lat, p.lon) }))
 		.filter((x) => x.distance <= RAYON_ZONE && autreCommune(x.p.commune, communeExclue))
@@ -279,13 +300,15 @@ export function chantiersProgrammes(
 			? repartir(dansLeRayon, MAX_CHANTIERS_PROGRAMMES)
 			: semerAutour(centre);
 	const produits = produitsPour(famille);
+	// Les poses se répartissent dans le mois choisi pour le regroupement.
+	const debut = debutDuRegroupement(mois);
 
 	return poses.map((x, i) => ({
 		id: `pr-${i + 1}`,
 		projet: produits[i % produits.length],
 		commune: x.p.commune,
 		distance: Math.round(x.distance / 10) * 10,
-		pose: pose(DELAI_JOURS + DECALAGES[i % DECALAGES.length]),
+		pose: debut + DECALAGES[i % DECALAGES.length] * JOUR_MS,
 		lat: x.p.lat,
 		lon: x.p.lon
 	}));
@@ -342,7 +365,7 @@ export function bornesZone(centre: [number, number], rayon = RAYON_ZONE): [numbe
 	];
 }
 
-const MOIS_COURT = [
+export const MOIS_COURT = [
 	'janv.',
 	'févr.',
 	'mars',
@@ -401,7 +424,7 @@ export function distanceTexte(m: number): string {
 // maisons tant que l'adresse — et la famille de produit — ne changent pas.
 
 const CLE_REGROUPEMENT = 'harmony-regroupement';
-const VERSION_REGROUPEMENT = 1;
+const VERSION_REGROUPEMENT = 2;
 
 /** Tout ce qu'il faut pour rafficher la dernière page du visuel telle quelle. */
 export type VisuelMemorise = {
@@ -412,6 +435,8 @@ export type VisuelMemorise = {
 	maison: [number, number] | null;
 	/** commune du client : on ne montre jamais de pose chez lui */
 	commune: string;
+	/** mois choisi pour le regroupement affiché */
+	mois: number;
 };
 
 /** Une maison mémorisée n'est reprise que si elle est complète. */
@@ -457,12 +482,17 @@ function lireMemoire(): VisuelMemorise | null {
 		}
 		const chantiers = data.chantiers.filter(estChantier).slice(0, MAX_CHANTIERS_PROGRAMMES);
 		if (!chantiers.length) return null;
+		const mois =
+			typeof data.mois === 'number' && data.mois >= 1 && data.mois <= 12
+				? data.mois
+				: moisParDefaut();
 		return {
 			adresse: data.adresse,
 			famille: data.famille,
 			chantiers,
 			maison: estPoint(data.maison) ? data.maison : null,
-			commune: typeof data.commune === 'string' ? data.commune : ''
+			commune: typeof data.commune === 'string' ? data.commune : '',
+			mois
 		};
 	} catch {
 		return null;
@@ -474,10 +504,19 @@ function lireMemoire(): VisuelMemorise | null {
  * s'il n'y a rien de valable à reprendre. Un changement d'adresse repart donc
  * d'un tirage neuf, comme demandé.
  */
-export function chargerVisuel(adresse: string, famille: string): VisuelMemorise | null {
+export function chargerVisuel(
+	adresse: string,
+	famille: string,
+	mois: number
+): VisuelMemorise | null {
 	const visuel = lireMemoire();
 	if (!visuel) return null;
-	if (normaliser(visuel.adresse) !== normaliser(adresse) || visuel.famille !== famille) return null;
+	if (
+		normaliser(visuel.adresse) !== normaliser(adresse) ||
+		visuel.famille !== famille ||
+		visuel.mois !== mois
+	)
+		return null;
 	return visuel;
 }
 

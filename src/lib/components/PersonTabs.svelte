@@ -35,9 +35,9 @@
 			type="button"
 			onclick={() => (value = undefined)}
 			class={[
-				'flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-medium transition-all duration-150',
+				'flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[12px] font-medium transition-all duration-150',
 				value === undefined
-					? 'bg-primary text-primary-foreground shadow-sm'
+					? 'bg-primary text-primary-foreground shadow-xs'
 					: 'text-muted-foreground hover:bg-card hover:text-ink'
 			].join(' ')}
 		>
@@ -48,9 +48,9 @@
 				type="button"
 				onclick={() => (value = p._id)}
 				class={[
-					'flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-all duration-150',
+					'flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-all duration-150',
 					value === p._id
-						? 'bg-primary text-primary-foreground shadow-sm'
+						? 'bg-primary text-primary-foreground shadow-xs'
 						: 'text-muted-foreground hover:bg-card hover:text-ink'
 				].join(' ')}
 			>
@@ -63,7 +63,7 @@
 						.slice(0, 2)
 						.join('')
 						.toUpperCase()}
-					class="size-6 rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
+					class="size-5 rounded-full bg-muted text-[9px] font-bold text-muted-foreground"
 				/>
 				{p.name}
 			</button>
