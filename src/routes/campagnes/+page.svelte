@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Flag, MapPin, LoaderCircle, Check, BellRing } from '@lucide/svelte';
+	import { Flag, MapPin, LoaderCircle, Check, BellRing, X } from '@lucide/svelte';
 	import { useAction, useMutation, useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
 	import { authState } from '$lib/auth-state.svelte';
@@ -37,6 +37,7 @@
 	let saveError = $state('');
 	let savedMessage = $state('');
 	let selectedCampaignId = $state('');
+	let createOpen = $state(false);
 
 	const zoneList = $derived((zones.data ?? []) as Array<any>);
 	const people = $derived((assignables.data ?? []) as Array<any>);
@@ -87,7 +88,27 @@
 	}
 
 	async function lancerCampagne() {
-		if (!selectedZone || !houses.length || !assignedUserId) return;
+		if (!zoneId || !selectedZone) {
+			saveError = 'Choisis d’abord une zone de prospection dans la liste.';
+			return;
+		}
+		if (inventoryLoading) {
+			saveError = 'L’inventaire des maisons est encore en cours de calcul.';
+			return;
+		}
+		if (inventoryError) {
+			saveError = inventoryError;
+			return;
+		}
+		if (!houses.length) {
+			saveError =
+				'Aucune maison individuelle détectée dans cette zone : impossible de créer la campagne.';
+			return;
+		}
+		if (!assignedUserId) {
+			saveError = 'Choisis le commercial à qui assigner la campagne.';
+			return;
+		}
 		saving = true;
 		saveError = '';
 		savedMessage = '';
@@ -108,7 +129,8 @@
 				}))
 			})) as { id: string; totalHouses: number };
 			selectedCampaignId = result.id;
-			savedMessage = `Campagne lancée : ${result.totalHouses} maisons individuelles inventoriées.`;
+			savedMessage = `Campagne créée : ${result.totalHouses} maisons individuelles inventoriées.`;
+			createOpen = false;
 			houses = [];
 			zoneId = '';
 			name = '';
@@ -176,7 +198,14 @@
 				sonnées, sans toucher à la Quête du jour de l’accueil.
 			</p>
 		</div>
-		<Button href="#nouvelle-campagne" class="shrink-0">
+		<Button
+			class="shrink-0"
+			onclick={() => {
+				createOpen = true;
+				saveError = '';
+				savedMessage = '';
+			}}
+		>
 			<Flag class="size-4" /> Créer une campagne
 		</Button>
 	</header>
@@ -190,165 +219,183 @@
 		</div>
 	{/if}
 
-	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-		<section
-			id="nouvelle-campagne"
-			class="scroll-mt-6 rounded-[22px] border border-line bg-card p-5 shadow-[var(--ombre)]"
+	{#if createOpen}
+		<div
+			class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/65 p-4 pt-8 backdrop-blur-sm sm:pt-14"
+			role="presentation"
+			onclick={(e) => {
+				if (e.target === e.currentTarget) createOpen = false;
+			}}
 		>
-			<h2 class="flex items-center gap-2 text-[15px] font-semibold">
-				<Flag class="size-4 text-brand" /> Nouvelle campagne
-			</h2>
-			<p class="mt-1 text-[12px] text-muted-foreground">
-				Choisis une zone : le nombre de maisons est calculé, jamais saisi.
-			</p>
-
-			<div class="mt-4 space-y-3">
-				<label class="block text-[12px] font-semibold">
-					Zone de prospection
-					<select
-						class="mt-1.5 h-11 w-full rounded-md border border-input bg-card px-3 text-[13px] font-normal"
-						value={zoneId}
-						onchange={(e) => choisirZone((e.currentTarget as HTMLSelectElement).value)}
-					>
-						<option value="">Sélectionner une zone…</option>
-						{#each zoneList as zone}
-							<option value={zone.id}>{zone.name}</option>
-						{/each}
-					</select>
-				</label>
-
-				{#if inventoryLoading}
-					<div
-						class="flex items-center gap-2 rounded-xl bg-card2 px-3 py-3 text-[12.5px] text-muted-foreground"
-					>
-						<LoaderCircle class="size-4 animate-spin" /> Inventaire BD TOPO des maisons individuelles…
-					</div>
-				{:else if inventoryError}
-					<div class="rounded-xl bg-destructive/10 px-3 py-3 text-[12.5px] text-destructive">
-						{inventoryError}
-					</div>
-				{:else if zoneId && !inventoryLoading}
-					<div class="rounded-xl bg-brand/10 px-3 py-3 text-[12.5px] font-medium text-brand">
-						{houses.length} maison{houses.length > 1 ? 's' : ''} individuelle{houses.length > 1
-							? 's'
-							: ''} détectée{houses.length > 1 ? 's' : ''} dans cette zone
-						<span class="font-normal"> · immeubles collectifs exclus</span>
-					</div>
-				{/if}
-
-				{#if zoneId && !inventoryLoading && !inventoryError}
-					<div class="grid gap-3 sm:grid-cols-2">
-						<label class="block text-[12px] font-semibold">
-							Nom de la campagne
-							<Input class="mt-1.5" bind:value={name} placeholder="Secteur Nord" />
-						</label>
-						<label class="block text-[12px] font-semibold">
-							Commercial assigné
-							<select
-								class="mt-1.5 h-11 w-full rounded-md border border-input bg-card px-3 text-[13px] font-normal"
-								bind:value={assignedUserId}
-							>
-								{#each people as person}
-									<option value={String(person._id)}>{person.name}</option>
-								{/each}
-							</select>
-						</label>
-					</div>
-					<label class="block text-[12px] font-semibold">
-						Consigne (facultative)
-						<Textarea
-							class="mt-1.5"
-							bind:value={consigne}
-							placeholder="Ex. Commencer par le centre-bourg. Aucun objectif chiffré : toutes les maisons de la zone."
-						/>
-					</label>
-					<Button
-						class="w-full"
-						disabled={saving || !houses.length || !assignedUserId}
-						onclick={lancerCampagne}
-					>
-						{saving ? 'Enregistrement…' : 'Créer la campagne'}
-					</Button>
-				{/if}
-				{#if saveError}
-					<div class="rounded-xl bg-destructive/10 px-3 py-3 text-[12.5px] text-destructive">
-						{saveError}
-					</div>
-				{/if}
-			</div>
-		</section>
-
-		<section class="rounded-[22px] border border-line bg-card p-5 shadow-[var(--ombre)]">
-			<h2 class="flex items-center gap-2 text-[15px] font-semibold">
-				<MapPin class="size-4 text-brand" /> Carte de conquête
-			</h2>
-			{#if !selectedCampaign}
-				<p class="mt-3 text-[12.5px] text-muted-foreground">
-					Lance une campagne ou sélectionne-en une dans la liste pour voir ses maisons et leur
-					progression.
+			<div
+				id="nouvelle-campagne"
+				class="relative w-full max-w-xl rounded-[22px] border border-line bg-card p-5 shadow-2xl sm:p-6"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="titre-nouvelle-campagne"
+			>
+				<button
+					type="button"
+					class="absolute top-4 right-4 grid size-8 place-items-center rounded-full bg-card2 text-muted-foreground transition-colors hover:text-foreground"
+					aria-label="Fermer"
+					onclick={() => (createOpen = false)}
+				>
+					<X class="size-4" />
+				</button>
+				<h2
+					id="titre-nouvelle-campagne"
+					class="flex items-center gap-2 pr-10 text-[15px] font-semibold"
+				>
+					<Flag class="size-4 text-brand" /> Créer une campagne
+				</h2>
+				<p class="mt-1 text-[12px] text-muted-foreground">
+					Choisis une zone : le nombre de maisons est calculé, jamais saisi.
 				</p>
-			{:else}
-				<div class="mt-3 flex items-start justify-between gap-3">
-					<div>
-						<p class="text-[15px] font-semibold">{selectedCampaign.name}</p>
-						<p class="text-[12px] text-muted-foreground">
-							{personName(selectedCampaign.assignedUserId)}
-						</p>
-					</div>
-					<span class="rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand">
-						{selectedCampaign.percent} %
-					</span>
-				</div>
-				<div class="mt-3 overflow-hidden rounded-2xl border border-line bg-card2">
-					<svg
-						viewBox="0 0 100 100"
-						class="h-[280px] w-full"
-						role="img"
-						aria-label="Carte des maisons sonnées"
-					>
-						{#if selectedRing}
-							<polygon
-								points={selectedRing}
-								fill="var(--brand)"
-								fill-opacity="0.08"
-								stroke="var(--brand)"
-								stroke-width="1.1"
+
+				<div class="mt-4 space-y-3">
+					<label class="block text-[12px] font-semibold">
+						Zone de prospection
+						<select
+							class="mt-1.5 h-11 w-full rounded-md border border-input bg-card px-3 text-[13px] font-normal"
+							value={zoneId}
+							onchange={(e) => choisirZone((e.currentTarget as HTMLSelectElement).value)}
+						>
+							<option value="">Sélectionner une zone…</option>
+							{#each zoneList as zone}
+								<option value={zone.id}>{zone.name}</option>
+							{/each}
+						</select>
+					</label>
+
+					{#if inventoryLoading}
+						<div
+							class="flex items-center gap-2 rounded-xl bg-card2 px-3 py-3 text-[12.5px] text-muted-foreground"
+						>
+							<LoaderCircle class="size-4 animate-spin" /> Inventaire BD TOPO des maisons individuelles…
+						</div>
+					{:else if inventoryError}
+						<div class="rounded-xl bg-destructive/10 px-3 py-3 text-[12.5px] text-destructive">
+							{inventoryError}
+						</div>
+					{:else if zoneId && !inventoryLoading}
+						<div class="rounded-xl bg-brand/10 px-3 py-3 text-[12.5px] font-medium text-brand">
+							{houses.length} maison{houses.length > 1 ? 's' : ''} individuelle{houses.length > 1
+								? 's'
+								: ''} détectée{houses.length > 1 ? 's' : ''} dans cette zone
+							<span class="font-normal"> · immeubles collectifs exclus</span>
+						</div>
+					{/if}
+
+					{#if zoneId && !inventoryLoading && !inventoryError}
+						<div class="grid gap-3 sm:grid-cols-2">
+							<label class="block text-[12px] font-semibold">
+								Nom de la campagne
+								<Input class="mt-1.5" bind:value={name} placeholder="Secteur Nord" />
+							</label>
+							<label class="block text-[12px] font-semibold">
+								Commercial assigné
+								<select
+									class="mt-1.5 h-11 w-full rounded-md border border-input bg-card px-3 text-[13px] font-normal"
+									bind:value={assignedUserId}
+								>
+									{#each people as person}
+										<option value={String(person._id)}>{person.name}</option>
+									{/each}
+								</select>
+							</label>
+						</div>
+						<label class="block text-[12px] font-semibold">
+							Consigne (facultative)
+							<Textarea
+								class="mt-1.5"
+								bind:value={consigne}
+								placeholder="Ex. Commencer par le centre-bourg. Aucun objectif chiffré : toutes les maisons de la zone."
 							/>
-						{/if}
-						{#each housePoints as house}
-							<circle
-								cx={house.x}
-								cy={house.y}
-								r={house.rung ? 1.45 : 1.15}
-								fill={house.rung ? 'var(--brand)' : '#b7bdc6'}
-								stroke={house.rung ? '#ffffff' : 'none'}
-								stroke-width="0.35"
-							/>
-						{/each}
-					</svg>
+						</label>
+						<Button class="w-full" disabled={saving} onclick={lancerCampagne}>
+							{saving ? 'Enregistrement…' : 'Créer la campagne'}
+						</Button>
+					{/if}
+					{#if saveError}
+						<div class="rounded-xl bg-destructive/10 px-3 py-3 text-[12.5px] text-destructive">
+							{saveError}
+						</div>
+					{/if}
 				</div>
-				<div class="mt-3 flex items-center justify-between text-[12.5px]">
-					<span class="font-semibold"
-						>{selectedCampaign.rungCount} / {selectedCampaign.totalHouses} maisons sonnées</span
-					>
-					<span class="text-muted-foreground">{selectedCampaign.remaining} restantes</span>
-				</div>
-				<div class="mt-2 h-2 overflow-hidden rounded-full bg-card2">
-					<div
-						class="h-full rounded-full bg-brand"
-						style={`width:${selectedCampaign.percent}%`}
-					></div>
-				</div>
-				{#if selectedCampaign.lastRing}
-					<p class="mt-3 flex items-center gap-2 text-[12px] text-muted-foreground">
-						<BellRing class="size-3.5" /> Dernière porte sonnée :
-						{selectedCampaign.lastRing.houseLabel || selectedCampaign.lastRing.houseKey} ·
-						{dateLabel(selectedCampaign.lastRing.rungAt)} · {selectedCampaign.lastRing.outcome}
+			</div>
+		</div>
+	{/if}
+
+	<section class="rounded-[22px] border border-line bg-card p-5 shadow-[var(--ombre)]">
+		<h2 class="flex items-center gap-2 text-[15px] font-semibold">
+			<MapPin class="size-4 text-brand" /> Carte de conquête
+		</h2>
+		{#if !selectedCampaign}
+			<p class="mt-3 text-[12.5px] text-muted-foreground">
+				Lance une campagne ou sélectionne-en une dans la liste pour voir ses maisons et leur
+				progression.
+			</p>
+		{:else}
+			<div class="mt-3 flex items-start justify-between gap-3">
+				<div>
+					<p class="text-[15px] font-semibold">{selectedCampaign.name}</p>
+					<p class="text-[12px] text-muted-foreground">
+						{personName(selectedCampaign.assignedUserId)}
 					</p>
-				{/if}
+				</div>
+				<span class="rounded-full bg-brand/10 px-2.5 py-1 text-[11px] font-bold text-brand">
+					{selectedCampaign.percent} %
+				</span>
+			</div>
+			<div class="mt-3 overflow-hidden rounded-2xl border border-line bg-card2">
+				<svg
+					viewBox="0 0 100 100"
+					class="h-[280px] w-full"
+					role="img"
+					aria-label="Carte des maisons sonnées"
+				>
+					{#if selectedRing}
+						<polygon
+							points={selectedRing}
+							fill="var(--brand)"
+							fill-opacity="0.08"
+							stroke="var(--brand)"
+							stroke-width="1.1"
+						/>
+					{/if}
+					{#each housePoints as house}
+						<circle
+							cx={house.x}
+							cy={house.y}
+							r={house.rung ? 1.45 : 1.15}
+							fill={house.rung ? 'var(--brand)' : '#b7bdc6'}
+							stroke={house.rung ? '#ffffff' : 'none'}
+							stroke-width="0.35"
+						/>
+					{/each}
+				</svg>
+			</div>
+			<div class="mt-3 flex items-center justify-between text-[12.5px]">
+				<span class="font-semibold"
+					>{selectedCampaign.rungCount} / {selectedCampaign.totalHouses} maisons sonnées</span
+				>
+				<span class="text-muted-foreground">{selectedCampaign.remaining} restantes</span>
+			</div>
+			<div class="mt-2 h-2 overflow-hidden rounded-full bg-card2">
+				<div
+					class="h-full rounded-full bg-brand"
+					style={`width:${selectedCampaign.percent}%`}
+				></div>
+			</div>
+			{#if selectedCampaign.lastRing}
+				<p class="mt-3 flex items-center gap-2 text-[12px] text-muted-foreground">
+					<BellRing class="size-3.5" /> Dernière porte sonnée :
+					{selectedCampaign.lastRing.houseLabel || selectedCampaign.lastRing.houseKey} ·
+					{dateLabel(selectedCampaign.lastRing.rungAt)} · {selectedCampaign.lastRing.outcome}
+				</p>
 			{/if}
-		</section>
-	</div>
+		{/if}
+	</section>
 
 	<section class="space-y-3">
 		<h2 class="font-display text-[18px] font-semibold">Campagnes en cours</h2>
