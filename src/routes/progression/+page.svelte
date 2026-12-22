@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { Check, Sprout } from '@lucide/svelte';
 	import { useMutation, useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
@@ -90,9 +90,7 @@
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true"
-						>{pageEmojis['/progression']}</span
-					>
+					<PageGlyph href="/progression" />
 					{isManager ? 'Arbres de progression' : 'Mon arbre de progression'}
 					<span
 						class="rounded-full bg-card2 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums"
@@ -257,7 +255,7 @@
 									<span
 										class={[
 											'grid size-6 shrink-0 place-items-center rounded-full transition-colors',
-											active ? 'bg-brand text-white' : 'bg-card'
+											active ? 'bg-brand text-primary-foreground' : 'bg-card'
 										].join(' ')}
 									>
 										{#if active}

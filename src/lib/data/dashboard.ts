@@ -3,12 +3,14 @@ export const navSections = [
 		label: 'Accueil',
 		items: [
 			{ label: 'Tableau de bord', icon: 'dashboard', href: '/' },
+			{ label: 'QG du chasseur', icon: 'trophy', href: '/rpg' },
 			{ label: 'Agenda', icon: 'calendar', href: '/agenda' }
 		]
 	},
 	{
 		label: 'Prospection',
 		items: [
+			{ label: 'Campagnes', icon: 'flag', href: '/campagnes' },
 			{ label: 'Zones', icon: 'map', href: '/zones' },
 			{ label: 'Bilan', icon: 'chart', href: '/bilan' }
 		]
@@ -161,19 +163,3 @@ export const contactsWeek: ContactWeek[] = [
 		phone: '06 55 44 33 22'
 	}
 ];
-
-// Émoji de chaque page, repris du menu : affiché à côté des titres.
-export const pageEmojis: Record<string, string> = {
-	'/': '🌤️',
-	'/agenda': '📅',
-	'/zones': '🗺️',
-	'/bilan': '📊',
-	'/clients': '👥',
-	'/ventes': '🧾',
-	'/contacts': '🤝',
-	'/chiffrage': '🧮',
-	'/progression': '🌱',
-	'/books': '🚪',
-	'/administration': '⚙️',
-	'/direction': '🧭'
-};

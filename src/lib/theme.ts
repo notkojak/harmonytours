@@ -1,7 +1,8 @@
 export type Theme = 'dark' | 'light';
 
-// L'identité bravaux.fr est claire : c'est le thème par défaut, le sombre est opt-in.
-export const DEFAULT_THEME: Theme = 'light';
+// L'identité « Flat Noir » (#0D0D0F + bleu doux) est le thème par défaut ; le
+// mode clair neutre reste disponible via le bouton de la barre du haut.
+export const DEFAULT_THEME: Theme = 'dark';
 
 export function getTheme(): Theme {
 	if (typeof document === 'undefined') return DEFAULT_THEME;

@@ -5,7 +5,7 @@
 	import { api } from '../../convex/_generated/api.js';
 	import type { Id } from '../../convex/_generated/dataModel.js';
 	import { authState } from '$lib/auth-state.svelte';
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { canAccessAdministration, capitalizeRole, roles } from '$lib/data/roles';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import { Badge } from '$lib/components/ui/badge/index.js';
@@ -432,9 +432,7 @@
 			<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 py-5">
 				<div class="min-w-0">
 					<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
-						<span class="text-[15px] leading-none" aria-hidden="true"
-							>{pageEmojis['/administration']}</span
-						>
+						<PageGlyph href="/administration" />
 						Administration
 					</CardTitle>
 					<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">

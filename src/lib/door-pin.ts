@@ -8,6 +8,7 @@ export const PIN_STATUSES = [
 	'refus',
 	'refus_question',
 	'non_present',
+	'porte_sonnee',
 	'etude',
 	'deballe',
 	'rdv',
@@ -31,6 +32,7 @@ const BASE: Record<string, string> = {
 	refus: '#E05252', // Traité : rouge
 	refus_question: '#7C5CF6', // Question posée : violet
 	non_present: '#8A8A8A', // neutre
+	porte_sonnee: '#5CBFCC', // porte sonnée sans résultat qualifié
 	etude: '#C3D8FB', // Catalogue : bleu très pâle
 	deballe: '#8FB8F9',
 	rdv: '#4C8DF6',
@@ -44,6 +46,7 @@ export const PIN_EMOJI: Record<string, string> = {
 	refus: '🚫',
 	refus_question: '❓',
 	non_present: '🔔',
+	porte_sonnee: '🔔',
 	etude: '📖',
 	deballe: '📦',
 	rdv: '📅',

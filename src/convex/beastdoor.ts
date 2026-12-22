@@ -429,7 +429,8 @@ const ENTITY_TABLE: Record<string, string> = {
 	doorAppointments: 'doorAppointmentsBeastdoor',
 	calendarNotes: 'calendarNotesBeastdoor',
 	gmsDailyStats: 'gmsStatsBeastdoor',
-	porteDailyStats: 'porteStatsBeastdoor'
+	porteDailyStats: 'porteStatsBeastdoor',
+	campagneSonnages: 'campagneSonnages'
 };
 
 // Compteurs quotidiens (GMS / portes) : la ligne est identifiée par le couple
@@ -479,7 +480,14 @@ const SNAKE_TO_CAMEL: Record<string, string> = {
 	reminder_minutes: 'reminderMinutes',
 	duration_minutes: 'durationMinutes',
 	scheduled_at: 'scheduledAt',
-	non_present: 'nonPresent'
+	non_present: 'nonPresent',
+	assigned_user_id: 'assignedUserId',
+	inventory_status: 'inventoryStatus',
+	inventory_version: 'inventoryVersion',
+	zone_external_id: 'zoneExternalId',
+	campaign_id: 'campaignId',
+	house_key: 'houseKey',
+	rung_at: 'rungAt'
 };
 
 function toCamel(row: RawChange): RawChange {
@@ -739,6 +747,46 @@ export const listBeastdoorChanges = query({
 				.filter((d) => (num(d.updatedAt) ?? 0) >= lastSyncAt)
 				.map((d) => toSnake(d));
 		}
+		// Campagnes de conquête assignées à ce commercial : snapshot complet à
+		// chaque synchronisation (la liste est petite), maisons incluses pour le
+		// calcul hors ligne.
+		const campagnes = (await db
+			.query('campagnes')
+			.withIndex('by_assigned', (q: any) => q.eq('assignedUserId', userId))
+			.collect()) as any[];
+		const actives = campagnes.filter((c) => c.status !== 'archived');
+		result.campagnes = actives.map((c) => ({
+			id: c.id,
+			name: c.name,
+			zone_external_id: c.zoneExternalId ?? '',
+			consigne: c.consigne ?? '',
+			assigned_user_id: String(c.assignedUserId ?? ''),
+			total_houses: c.totalHouses ?? 0,
+			inventory_status: c.inventoryStatus ?? 'ready',
+			inventory_version: c.inventoryVersion ?? 1,
+			geometry: c.geometry ?? null,
+			created_at: c.createdAt ?? 0,
+			updated_at: c.updatedAt ?? 0
+		}));
+		const maisonRows: any[] = [];
+		for (const c of actives) {
+			const houses = (await db
+				.query('campagneMaisons')
+				.withIndex('by_campaign', (q: any) => q.eq('campaignId', c.id))
+				.collect()) as any[];
+			for (const h of houses) {
+				maisonRows.push({
+					campaign_id: h.campaignId,
+					house_key: h.houseKey,
+					label: h.label ?? 'Maison',
+					latitude: h.latitude,
+					longitude: h.longitude,
+					postal_code: h.postalCode ?? '',
+					city: h.city ?? ''
+				});
+			}
+		}
+		result.campagneMaisons = maisonRows;
 		return result;
 	}
 });

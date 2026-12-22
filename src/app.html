@@ -1,22 +1,25 @@
 <!doctype html>
-<html lang="fr" class="light">
+<html lang="fr" class="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
-		<title>Bravaux</title>
+		<title>Hunter · Le QG du terrain</title>
 		<script>
-			// Identité bravaux.fr : clair par défaut, sombre seulement si l'utilisateur l'a choisi.
+			// Flat Noir par défaut (#0D0D0F + bleu doux) ; le mode clair reste un choix explicite.
 			(function () {
 				try {
-					if (localStorage.getItem('theme') === 'dark') {
-						document.documentElement.classList.remove('light');
-						document.documentElement.classList.add('dark');
+					if (localStorage.getItem('theme') === 'light') {
+						document.documentElement.classList.remove('dark');
+						document.documentElement.classList.add('light');
 					}
 				} catch (e) {}
 			})();
 		</script>
-		<link rel="icon" href="/favicon.png" type="image/png" />
+		<meta name="theme-color" content="#0D0D0F" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="/favicon.png" type="image/png" sizes="300x300" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

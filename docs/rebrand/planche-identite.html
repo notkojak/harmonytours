@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Hunter — planche d’identité Flat Noir & Bleu doux</title>
+<style>
+@font-face { font-family:'Google Sans Flex'; font-weight:400; font-style:normal; src:url('../../static/fonts/GoogleSansFlex-Regular.ttf') format('truetype'); }
+@font-face { font-family:'Google Sans Flex'; font-weight:500; font-style:normal; src:url('../../static/fonts/GoogleSansFlex-Medium.ttf') format('truetype'); }
+@font-face { font-family:'Google Sans Flex'; font-weight:600; font-style:normal; src:url('../../static/fonts/GoogleSansFlex-SemiBold.ttf') format('truetype'); }
+@font-face { font-family:'Google Sans Flex'; font-weight:700; font-style:normal; src:url('../../static/fonts/GoogleSansFlex-Bold.ttf') format('truetype'); }
+@font-face { font-family:'Google Sans Flex'; font-weight:800; font-style:normal; src:url('../../static/fonts/GoogleSansFlex-ExtraBold.ttf') format('truetype'); }
+@font-face { font-family:'Google Sans Flex'; font-weight:900; font-style:normal; src:url('../../static/fonts/GoogleSansFlex-Black.ttf') format('truetype'); }
+* { box-sizing:border-box; margin:0; padding:0; }
+html,body { width:1600px; height:1160px; }
+body { position:relative; overflow:hidden; background:#0D0D0F; color:#F5F5F7; font-family:'Google Sans Flex',sans-serif; padding:62px 72px 48px; }
+header, main, footer { position:relative; z-index:2; }
+header { display:flex; align-items:center; justify-content:space-between; }
+.lockup { display:flex; align-items:center; gap:15px; }
+.lockup img { width:56px; height:56px; display:block; }
+.wordmark { font-family:'Google Sans Flex',sans-serif; font-weight:700; font-size:40px; line-height:.9; letter-spacing:-.05em; }
+.wordmark span { color:#8AB4F8; }
+.descriptor { margin-top:6px; font-size:9.5px; font-weight:700; letter-spacing:.25em; text-transform:uppercase; opacity:.55; }
+.meta { font-size:10.5px; font-weight:700; letter-spacing:.2em; text-transform:uppercase; color:#A6A6B2; text-align:right; line-height:1.9; }
+.meta b { color:#8AB4F8; }
+.hero { display:grid; grid-template-columns:1.15fr .85fr; gap:44px; align-items:center; margin-top:46px; }
+.pill { display:inline-flex; align-items:center; padding:7px 15px; border-radius:999px; background:#1B1B20; color:#8AB4F8; font-family:'Google Sans Flex',sans-serif; font-size:12px; font-weight:600; }
+h1 { margin-top:24px; font-family:'Google Sans Flex',sans-serif; font-weight:700; font-size:78px; line-height:.95; letter-spacing:-.048em; color:#F5F5F7; }
+h1 em { font-style:normal; color:#8AB4F8; }
+.lead { margin-top:24px; max-width:640px; font-size:16.5px; line-height:1.62; color:#A6A6B2; font-weight:450; }
+.seal-stage { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; min-height:300px; background:#18181D; border-radius:32px; padding:30px; }
+.seal-stage img { width:218px; height:218px; }
+.seal-caption { font-size:10px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:#A6A6B2; }
+.section-head { display:flex; align-items:flex-end; justify-content:space-between; margin-top:52px; margin-bottom:20px; }
+.kicker { font-size:10.5px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:#8AB4F8; }
+h2 { margin-top:7px; font-family:'Google Sans Flex',sans-serif; font-size:34px; font-weight:600; letter-spacing:-.035em; color:#F5F5F7; }
+.note { font-size:11.5px; color:#A6A6B2; max-width:430px; text-align:right; line-height:1.55; }
+.palettes { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+.palette { border-radius:24px; padding:22px 24px 24px; }
+.palette.dark { background:#1B1B20; }
+.palette.light { background:#F5F7FB; color:#101218; }
+.palette-title { display:flex; align-items:center; justify-content:space-between; font-family:'Google Sans Flex',sans-serif; font-size:20px; font-weight:600; letter-spacing:-.02em; }
+.palette-title small { font-family:'Google Sans Flex',sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; opacity:.55; }
+.swatches { display:flex; gap:10px; margin-top:18px; }
+.swatch { flex:1; min-width:0; }
+.chip { height:64px; border-radius:13px; }
+.swatch b { display:block; margin-top:9px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.swatch code { display:block; margin-top:2px; font-family:ui-monospace,Menlo,monospace; font-size:10px; opacity:.62; letter-spacing:.02em; }
+.bottom { display:grid; grid-template-columns:1.08fr .92fr; gap:22px; margin-top:22px; }
+.panel { border-radius:24px; padding:24px 26px; }
+.type-panel { background:#1B1B20; display:flex; gap:26px; align-items:center; }
+.aa { font-family:'Google Sans Flex',sans-serif; font-weight:700; font-size:128px; line-height:.82; letter-spacing:-.06em; color:#8AB4F8; flex-shrink:0; }
+.type-copy { min-width:0; flex:1; }
+.type-row { display:flex; align-items:baseline; justify-content:space-between; gap:16px; }
+.type-row strong { font-family:'Google Sans Flex',sans-serif; font-size:23px; font-weight:600; letter-spacing:-.025em; }
+.type-row span { font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:#8AB4F8; white-space:nowrap; }
+.type-desc { margin-top:5px; font-size:11.5px; line-height:1.5; color:#A6A6B2; }
+.type-divider { height:2px; background:#25252C; margin:13px 0; }
+.sample-sans { font-family:'Google Sans Flex',sans-serif; font-size:13px; font-weight:500; line-height:1.55; color:#F5F5F7; }
+.sample-sans span { color:#A6A6B2; }
+.seal-panel { background:#F5F7FB; color:#101218; display:flex; gap:24px; align-items:center; }
+.seal-panel .kicker { color:#2563EB; }
+.seal-panel h2 { color:#101218; font-size:27px; margin-top:5px; }
+.seal-panel p { margin-top:7px; font-size:12px; line-height:1.55; color:#525252; max-width:300px; }
+.size-strip { flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:12px; background:#0D0D0F; border-radius:20px; padding:18px 20px 15px; }
+.size-row { display:flex; align-items:flex-end; gap:14px; }
+.size-row img { display:block; }
+.size-strip small { font-size:8.5px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; color:#A6A6B2; }
+.rules { display:flex; gap:10px; margin-top:22px; }
+.rule { flex:1; border-radius:16px; background:#1B1B20; padding:13px 16px; display:flex; align-items:center; gap:10px; font-size:12px; font-weight:600; color:#F5F5F7; }
+.rule i { width:8px; height:8px; border-radius:50%; background:#8AB4F8; display:block; flex-shrink:0; }
+footer { display:flex; align-items:center; justify-content:space-between; margin-top:24px; padding-top:20px; background:#0D0D0F; font-size:11px; color:#A6A6B2; }
+footer strong { font-family:'Google Sans Flex',sans-serif; font-size:14px; font-weight:600; color:#F5F5F7; letter-spacing:-.02em; }
+footer .right { display:flex; gap:22px; align-items:center; }
+footer .right b { color:#8AB4F8; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <div class="lockup">
+    <img src="../../static/brand/mark.svg" alt="">
+    <div>
+      <div class="wordmark">Hunter<span>.</span></div>
+      <div class="descriptor">Le QG du terrain</div>
+    </div>
+  </div>
+  <div class="meta"><b>Identité de marque</b><br>Flat Noir &amp; Bleu doux · Version 3.0 · 2026</div>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <div class="pill">Le QG du terrain</div>
+      <h1>Chaque porte<br>ouvre une <em>histoire.</em></h1>
+      <p class="lead">Hunter transforme la prospection en aventure : un outil de terrain exigeant, enveloppé dans la chaleur d’une maison de chasseurs. Un sceau bleu doux, un cadre #0D0D0F, zéro bordure.</p>
+    </div>
+    <div class="seal-stage">
+      <img src="../../static/brand/mark.svg" alt="">
+      <div class="seal-caption">Le Seuil · sceau flat de la maison Hunter</div>
+    </div>
+  </section>
+
+  <div class="section-head">
+    <div>
+      <div class="kicker">01 — Palette</div>
+      <h2>#0D0D0F, neutres froids, un seul bleu doux.</h2>
+    </div>
+    <p class="note">La barre latérale et le fond restent #0D0D0F dans les deux thèmes. Les surfaces se distinguent par leur ton, jamais par une bordure ou une ombre.</p>
+  </div>
+  <section class="palettes">
+    <div class="palette dark">
+      <div class="palette-title">Flat Noir &amp; Bleu doux <small>Sombre · par défaut</small></div>
+      <div class="swatches">
+        <div class="swatch"><div class="chip" style="background:#0D0D0F"></div><b>Fond</b><code>#0D0D0F</code></div>
+        <div class="swatch"><div class="chip" style="background:#1B1B20"></div><b>Carte</b><code>#1B1B20</code></div>
+        <div class="swatch"><div class="chip" style="background:#8AB4F8"></div><b>Bleu doux</b><code>#8AB4F8</code></div>
+        <div class="swatch"><div class="chip" style="background:#F5F5F7"></div><b>Encre</b><code>#F5F5F7</code></div>
+        <div class="swatch"><div class="chip" style="background:#A6A6B2"></div><b>Texte secondaire</b><code>#A6A6B2</code></div>
+      </div>
+    </div>
+    <div class="palette light">
+      <div class="palette-title">Flat Clair <small>Clair · neutre froid</small></div>
+      <div class="swatches">
+        <div class="swatch"><div class="chip" style="background:#EEF0F5"></div><b>Fond</b><code>#EEF0F5</code></div>
+        <div class="swatch"><div class="chip" style="background:#FFFFFF"></div><b>Surface</b><code>#FFFFFF</code></div>
+        <div class="swatch"><div class="chip" style="background:#2563EB"></div><b>Bleu</b><code>#2563EB</code></div>
+        <div class="swatch"><div class="chip" style="background:#101218"></div><b>Encre</b><code>#101218</code></div>
+        <div class="swatch"><div class="chip" style="background:#EAEDF4"></div><b>Bloc</b><code>#EAEDF4</code></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="panel type-panel">
+      <div class="aa">Aa</div>
+      <div class="type-copy">
+        <div class="type-row"><strong>Google Sans Flex</strong><span>Display · 600–700</span></div>
+        <p class="type-desc">Wordmark, titres et grands chiffres. Rond, affirmé, légèrement serré.</p>
+        <div class="type-divider"></div>
+        <div class="type-row"><strong style="font-family:'Google Sans Flex',sans-serif;font-weight:500">Texte &amp; interface</strong><span>Graisses 400–900</span></div>
+        <p class="sample-sans" style="margin-top:6px">Chaque visite, chaque rendez-vous fait avancer ton personnage. <span>Le terrain, ton agenda et ta progression dans un seul QG.</span></p>
+      </div>
+    </div>
+    <div class="panel seal-panel">
+      <div>
+        <div class="kicker">03 — Le sceau</div>
+        <h2>Le Seuil</h2>
+        <p>Une porte ouverte sur un soleil levant. Tuile bleu doux unie, glyphe #0D0D0F, lisible du favicon 16 px au grand format.</p>
+      </div>
+      <div class="size-strip">
+        <div class="size-row">
+          <img src="../../static/brand/mark.svg" width="16" height="16" alt="">
+          <img src="../../static/brand/mark.svg" width="24" height="24" alt="">
+          <img src="../../static/brand/mark.svg" width="34" height="34" alt="">
+          <img src="../../static/brand/mark.svg" width="52" height="52" alt="">
+        </div>
+        <small>16 · 24 · 34 · 52 px</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="rules">
+    <div class="rule"><i></i> Aucune bordure</div>
+    <div class="rule"><i></i> Aucune ombre</div>
+    <div class="rule"><i></i> Aucun dégradé</div>
+    <div class="rule"><i></i> Fond #0D0D0F</div>
+    <div class="rule"><i></i> Un seul accent bleu doux</div>
+  </section>
+</main>
+
+<footer>
+  <div>« Chaque porte ouvre une histoire. »</div>
+  <div class="right"><span>Google Sans Flex · <b>SIL OFL 1.1</b></span><span>Lucide · ISC</span><strong>Hunter<span style="color:#8AB4F8">.</span></strong></div>
+</footer>
+</body>
+</html>

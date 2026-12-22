@@ -160,7 +160,7 @@
 	});
 
 	const circleClass: Record<State, string> = {
-		done: 'border-brand bg-brand text-white',
+		done: 'border-brand bg-brand text-primary-foreground',
 		current: 'border-brand bg-card2',
 		pending: 'border-line-strong border-dashed bg-card2',
 		late: 'border-amber-500/70 bg-amber-500/20',

@@ -200,7 +200,7 @@
 			<span class="text-[9.5px] text-ink-mute">{court(Math.round(bornes.min))} €</span>
 			<span
 				class="h-1.5 flex-1 rounded-full"
-				style="background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 4%, transparent), color-mix(in srgb, var(--brand) 34%, transparent))"
+				style="background: color-mix(in srgb, var(--brand) 22%, transparent)"
 			></span>
 			<span class="text-[9.5px] text-ink-mute">{court(Math.round(bornes.max))} €</span>
 		</div>

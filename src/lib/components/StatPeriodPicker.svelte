@@ -83,7 +83,7 @@
 				class={[
 					'flex items-center justify-center rounded-full px-3.5 text-[12px] font-medium transition-all duration-150',
 					statsPeriod.period === period.value
-						? 'bg-white text-black'
+						? 'bg-[#8AB4F8] text-[#0B1B33]'
 						: 'text-white/50 hover:bg-white/10 hover:text-white'
 				].join(' ')}
 				onclick={() => (statsPeriod.period = period.value)}

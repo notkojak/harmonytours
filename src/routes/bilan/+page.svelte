@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { env } from '$env/dynamic/public';
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import { useQuery } from 'convex-svelte';
@@ -517,7 +517,7 @@
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/bilan']}</span>
+					<PageGlyph href="/bilan" />
 					Bilan
 				</CardTitle>
 				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">

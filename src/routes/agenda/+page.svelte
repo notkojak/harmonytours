@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import {
 		CalendarDays,
 		Check,
@@ -1150,7 +1150,7 @@
 		>
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/agenda']}</span>
+					<PageGlyph href="/agenda" />
 					Agenda
 				</CardTitle>
 				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">
@@ -1445,7 +1445,7 @@
 									class={[
 										'mb-1 flex size-6 items-center justify-center rounded-full text-[12px] font-semibold',
 										sameDay(cell, today)
-											? 'bg-brand text-white'
+											? 'bg-brand text-primary-foreground'
 											: inMonth
 												? 'text-foreground'
 												: 'text-muted-foreground/40'

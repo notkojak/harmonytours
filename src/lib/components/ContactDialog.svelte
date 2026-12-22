@@ -255,10 +255,28 @@
 		}
 	}
 
+	// Identifiant stable de la fiche ouverte : les requêtes ne doivent dépendre
+	// que de cet identifiant (et non de l'objet `contact` réassigné plus bas),
+	// sinon chaque mise à jour temps réel relance l'abonnement en boucle.
+	const ficheId = $derived(contact?._id ?? null);
+
 	// Ventes du contact affiché (fiche).
 	const ventes = useQuery(api.ventes.getVentes, () =>
-		contact?._id && open ? { contactId: contact._id as Id<'contacts'> } : 'skip'
+		ficheId && open ? { contactId: ficheId as Id<'contacts'> } : 'skip'
 	);
+	// Fiche en direct : le parent passe un instantané du contact depuis sa liste.
+	// `getById` suit la base en temps réel : chaque nouvelle version remplace
+	// l’instantané lié sans réabonner les requêtes (même `ficheId`).
+	const ficheLive = useQuery(api.contacts.getById, () =>
+		ficheId && open ? { contactId: ficheId as Id<'contacts'> } : 'skip'
+	);
+	$effect(() => {
+		const live = ficheLive.data;
+		if (!open || !live || !contact) return;
+		if (live._id !== contact._id) return;
+		if ((live as unknown) === (contact as unknown)) return;
+		contact = live as unknown as ContactRow;
+	});
 	// Client = au moins une vente active. Le statut n'est jamais choisi à la main :
 	// il suit les ventes (ajout → client, suppression de la dernière → contact).
 	const estClient = $derived(
@@ -2010,9 +2028,9 @@
 											>
 												Projet
 											</dt>
-			<dd
-				class="mt-0.5 break-words whitespace-normal text-[12px] leading-snug font-semibold text-foreground"
-			>
+											<dd
+												class="mt-0.5 text-[12px] leading-snug font-semibold break-words whitespace-normal text-foreground"
+											>
 												{projetCourt(contact.projet)}
 											</dd>
 										</div>
@@ -2292,43 +2310,49 @@
 												{@const etatPose = etatEtape(vente.datePose, vente.poseConfirmeAt)}
 												{@const dateSignature = new Date(vente.date)}
 												{@const produits = [...new Set(vente.produits.map((p) => p.produit))]}
-								{@const produitLabel = produits.join(' · ')}
+												{@const produitLabel = produits.join(' · ')}
 												<article
 													class={[
-										'overflow-hidden rounded-2xl border border-line/70 bg-card shadow-sm shadow-black/[0.025]',
+														'overflow-hidden rounded-2xl border border-line/70 bg-card shadow-sm shadow-black/[0.025]',
 														venteCardClass(vente.statut, suiviDeVente(vente))
 													].join(' ')}
 												>
 													<!-- Ventes et montants : le cœur du dossier -->
-									<div class="flex flex-wrap items-start justify-between gap-3 px-3.5 pt-3.5">
-										<div class="flex min-w-0 flex-1 items-start gap-2.5">
-											<span class="grid size-8 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
-												<Package class="size-4" strokeWidth={1.8} />
-											</span>
-											<div class="min-w-0 flex-1">
-												<p class="break-words text-[13px] leading-snug font-semibold text-foreground">
-													{produitLabel || 'Vente'}
-												</p>
-															<div
-											class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-muted-foreground"
+													<div
+														class="flex flex-wrap items-start justify-between gap-3 px-3.5 pt-3.5"
+													>
+														<div class="flex min-w-0 flex-1 items-start gap-2.5">
+															<span
+																class="grid size-8 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"
 															>
-												{#if vente.paiement}
-													<span class="text-line-strong">·</span>
-													<span>{paiementLabel(vente.paiement)}</span>
-												{/if}
-																<span class="text-line-strong">·</span>
-																<span
-																	>Vendu par {prenoms(
-																		vente.vendeurDisplay ?? vente.vendeurName
-																	)}</span
+																<Package class="size-4" strokeWidth={1.8} />
+															</span>
+															<div class="min-w-0 flex-1">
+																<p
+																	class="text-[13px] leading-snug font-semibold break-words text-foreground"
 																>
+																	{produitLabel || 'Vente'}
+																</p>
+																<div
+																	class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-muted-foreground"
+																>
+																	{#if vente.paiement}
+																		<span class="text-line-strong">·</span>
+																		<span>{paiementLabel(vente.paiement)}</span>
+																	{/if}
+																	<span class="text-line-strong">·</span>
+																	<span
+																		>Vendu par {prenoms(
+																			vente.vendeurDisplay ?? vente.vendeurName
+																		)}</span
+																	>
+																</div>
 															</div>
 														</div>
-								</div>
-									<div class="shrink-0 rounded-xl bg-card2/70 px-3 py-2 text-right">
+														<div class="shrink-0 rounded-xl bg-card2/70 px-3 py-2 text-right">
 															<p
 																class={[
-											'text-[18px] leading-none font-bold tracking-[-0.03em] tabular-nums',
+																	'text-[18px] leading-none font-bold tracking-[-0.03em] tabular-nums',
 																	venteTotalClass(vente.statut)
 																].join(' ')}
 															>
@@ -2336,7 +2360,7 @@
 																<span class="text-[11px] font-bold">€</span>
 															</p>
 															<p
-										class="mt-1 text-[9px] font-semibold tracking-wider text-muted-foreground uppercase"
+																class="mt-1 text-[9px] font-semibold tracking-wider text-muted-foreground uppercase"
 															>
 																TTC
 															</p>
@@ -2344,30 +2368,30 @@
 													</div>
 
 													<!-- Les trois dates du dossier -->
-								<div class="mt-2.5 grid grid-cols-3 gap-1.5 px-2.5">
-								<div class="rounded-lg border border-line/60 bg-card px-2 py-1.5">
+													<div class="mt-2.5 grid grid-cols-3 gap-1.5 px-2.5">
+														<div class="rounded-lg border border-line/60 bg-card px-2 py-1.5">
 															<p
-											class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
+																class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
 															>
 																Signature
 															</p>
-										<p class="mt-1 flex items-baseline gap-1">
+															<p class="mt-1 flex items-baseline gap-1">
 																<span
-											class="text-[16px] leading-none font-bold text-foreground tabular-nums"
+																	class="text-[16px] leading-none font-bold text-foreground tabular-nums"
 																	>{dateSignature.getDate()}</span
 																>
 																<span
-											class="text-[10px] font-semibold text-muted-foreground uppercase"
+																	class="text-[10px] font-semibold text-muted-foreground uppercase"
 																	>{dateSignature.toLocaleDateString('fr-FR', {
 																		month: 'short'
 																	})}</span
 																>
-										<span class="text-[10px] text-muted-foreground"
+																<span class="text-[10px] text-muted-foreground"
 																	>{dateSignature.getFullYear()}</span
 																>
 															</p>
 															<p
-										class="mt-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
+																class="mt-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
 															>
 																Signée
 															</p>
@@ -2375,11 +2399,11 @@
 
 														<Popover>
 															<PopoverTrigger
-												class="rounded-lg border border-line/60 bg-card px-2 py-1.5 text-left transition-colors hover:border-brand/30 hover:bg-card2/40"
+																class="rounded-lg border border-line/60 bg-card px-2 py-1.5 text-left transition-colors hover:border-brand/30 hover:bg-card2/40"
 															>
 																<div class="flex items-center justify-between gap-1">
 																	<p
-												class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
+																		class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
 																	>
 																		Métrage
 																	</p>
@@ -2389,16 +2413,16 @@
 																	/>
 																</div>
 																{#if dateMetrage}
-											<p class="mt-1 flex items-baseline gap-1">
+																	<p class="mt-1 flex items-baseline gap-1">
 																		<span
-												class="text-[16px] leading-none font-bold text-foreground tabular-nums"
+																			class="text-[16px] leading-none font-bold text-foreground tabular-nums"
 																			>{dateMetrage.num}</span
 																		>
 																		<span
-												class="text-[10px] font-semibold text-muted-foreground uppercase"
+																			class="text-[10px] font-semibold text-muted-foreground uppercase"
 																			>{dateMetrage.mois}</span
 																		>
-											<span class="text-[10px] text-muted-foreground"
+																		<span class="text-[10px] text-muted-foreground"
 																			>{dateMetrage.annee}</span
 																		>
 																	</p>
@@ -2442,11 +2466,11 @@
 
 														<Popover>
 															<PopoverTrigger
-												class="rounded-lg border border-line/60 bg-card px-2 py-1.5 text-left transition-colors hover:border-brand/30 hover:bg-card2/40"
+																class="rounded-lg border border-line/60 bg-card px-2 py-1.5 text-left transition-colors hover:border-brand/30 hover:bg-card2/40"
 															>
 																<div class="flex items-center justify-between gap-1">
 																	<p
-												class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
+																		class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
 																	>
 																		Pose
 																	</p>
@@ -2456,16 +2480,16 @@
 																	/>
 																</div>
 																{#if datePose}
-											<p class="mt-1 flex items-baseline gap-1">
+																	<p class="mt-1 flex items-baseline gap-1">
 																		<span
-												class="text-[16px] leading-none font-bold text-foreground tabular-nums"
+																			class="text-[16px] leading-none font-bold text-foreground tabular-nums"
 																			>{datePose.num}</span
 																		>
 																		<span
-												class="text-[10px] font-semibold text-muted-foreground uppercase"
+																			class="text-[10px] font-semibold text-muted-foreground uppercase"
 																			>{datePose.mois}</span
 																		>
-											<span class="text-[10px] text-muted-foreground"
+																		<span class="text-[10px] text-muted-foreground"
 																			>{datePose.annee}</span
 																		>
 																	</p>
@@ -2510,65 +2534,71 @@
 
 													<!-- Parcours du dossier et état de confortation -->
 													<div
-												class="mx-2.5 mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-line/60 bg-card/80 p-2"
+														class="mx-2.5 mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-line/60 bg-card/80 p-2"
 													>
 														<div class="min-w-0">
 															<VenteParcours {vente} />
 														</div>
 														<div class="flex flex-wrap items-center gap-1.5">
-											{#if canWrite}
-												<Select
-													type="single"
-													value={vente.statut ?? 'valide'}
-													onValueChange={(v) => onVenteStatutChange(vente, v)}
-												>
-													<SelectTrigger
-														size="xs"
-														style="background-color: transparent"
-														class="w-fit shrink-0 border-0 p-0 font-semibold data-[size=xs]:h-auto data-[size=xs]:gap-1 data-[size=xs]:py-0 data-[size=xs]:pr-0.5 data-[size=xs]:pl-0 data-[size=xs]:text-[11px] [&>svg]:opacity-60"
-													>
-														<span
-															data-slot="select-value"
-															class={[PUCE, 'font-bold', venteStatutClass(vente.statut)].join(' ')}
-														>
-															{venteEmoji(vente.statut)}
-															{venteStatutLabel(vente.statut)}
-														</span>
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="valide">Valide</SelectItem>
-														{#if isManager}
-															<SelectItem value="erreur">Erreur</SelectItem>
-														{/if}
-														<SelectItem value="annulée">Annulée</SelectItem>
-													</SelectContent>
-												</Select>
-											{/if}
-											{#if vente.paiement === 'financement' && canWrite}
-												{@const fi = fiStatutOf(vente.fiStatut, vente.fiAccepte)}
-												<Select
-													type="single"
-													value={fi}
-													onValueChange={(value: string) =>
-														changeFiStatut(vente._id, value as FiStatut)}
-												>
-													<SelectTrigger
-														size="xs"
-														class={[
-															'w-fit shrink-0 rounded-full border-0 px-2 py-1 text-[10px] font-semibold shadow-none data-[size=xs]:h-auto data-[size=xs]:gap-0.5 data-[size=xs]:py-1 data-[size=xs]:pr-1 data-[size=xs]:pl-2 data-[size=xs]:text-[10px] [&>svg]:size-2.5 [&>svg]:opacity-60',
-															paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
-														].join(' ')}
-														aria-label="Changer l'état du financement"
-													>
-														<span data-slot="select-value">FI · {fiLabel(vente.fiStatut, vente.fiAccepte)}</span>
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="en attente">En attente</SelectItem>
-														<SelectItem value="accepté">Accepté</SelectItem>
-														<SelectItem value="refusé">Refusé</SelectItem>
-													</SelectContent>
-												</Select>
-											{/if}
+															{#if canWrite}
+																<Select
+																	type="single"
+																	value={vente.statut ?? 'valide'}
+																	onValueChange={(v) => onVenteStatutChange(vente, v)}
+																>
+																	<SelectTrigger
+																		size="xs"
+																		style="background-color: transparent"
+																		class="w-fit shrink-0 border-0 p-0 font-semibold data-[size=xs]:h-auto data-[size=xs]:gap-1 data-[size=xs]:py-0 data-[size=xs]:pr-0.5 data-[size=xs]:pl-0 data-[size=xs]:text-[11px] [&>svg]:opacity-60"
+																	>
+																		<span
+																			data-slot="select-value"
+																			class={[
+																				PUCE,
+																				'font-bold',
+																				venteStatutClass(vente.statut)
+																			].join(' ')}
+																		>
+																			{venteEmoji(vente.statut)}
+																			{venteStatutLabel(vente.statut)}
+																		</span>
+																	</SelectTrigger>
+																	<SelectContent>
+																		<SelectItem value="valide">Valide</SelectItem>
+																		{#if isManager}
+																			<SelectItem value="erreur">Erreur</SelectItem>
+																		{/if}
+																		<SelectItem value="annulée">Annulée</SelectItem>
+																	</SelectContent>
+																</Select>
+															{/if}
+															{#if vente.paiement === 'financement' && canWrite}
+																{@const fi = fiStatutOf(vente.fiStatut, vente.fiAccepte)}
+																<Select
+																	type="single"
+																	value={fi}
+																	onValueChange={(value: string) =>
+																		changeFiStatut(vente._id, value as FiStatut)}
+																>
+																	<SelectTrigger
+																		size="xs"
+																		class={[
+																			'w-fit shrink-0 rounded-full border-0 px-2 py-1 text-[10px] font-semibold shadow-none data-[size=xs]:h-auto data-[size=xs]:gap-0.5 data-[size=xs]:py-1 data-[size=xs]:pr-1 data-[size=xs]:pl-2 data-[size=xs]:text-[10px] [&>svg]:size-2.5 [&>svg]:opacity-60',
+																			paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
+																		].join(' ')}
+																		aria-label="Changer l'état du financement"
+																	>
+																		<span data-slot="select-value"
+																			>FI · {fiLabel(vente.fiStatut, vente.fiAccepte)}</span
+																		>
+																	</SelectTrigger>
+																	<SelectContent>
+																		<SelectItem value="en attente">En attente</SelectItem>
+																		<SelectItem value="accepté">Accepté</SelectItem>
+																		<SelectItem value="refusé">Refusé</SelectItem>
+																	</SelectContent>
+																</Select>
+															{/if}
 															<button
 																type="button"
 																role="switch"
@@ -2635,8 +2665,8 @@
 														</p>
 													{/if}
 
-												<!-- Actions séparées des indicateurs de suivi regroupés juste au-dessus. -->
-												<div class="flex justify-end gap-0.5 px-2 pb-1 pt-0.5">
+													<!-- Actions séparées des indicateurs de suivi regroupés juste au-dessus. -->
+													<div class="flex justify-end gap-0.5 px-2 pt-0.5 pb-1">
 														<div class="flex shrink-0 items-center gap-0.5">
 															{#if canWrite}
 																<button
@@ -3160,75 +3190,77 @@
 						</PopoverTrigger>
 						<PopoverContent
 							side="top"
-			class="w-auto rounded-[24px] border border-line bg-card p-0 shadow-[var(--ombre-forte)]"
+							class="w-auto rounded-[24px] border border-line bg-card p-0 shadow-[var(--ombre-forte)]"
 							align="end"
 						>
-			<div class="w-[min(22rem,95vw)] space-y-3 p-3">
-				<div class="flex items-start gap-3 px-1 pt-0.5">
-					<span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
-						<CalendarClock class="size-[18px]" strokeWidth={1.8} />
-					</span>
-					<div class="min-w-0 pt-0.5">
-						<p class="text-[13px] leading-snug font-semibold text-foreground">
-							{reportMode === 'rappel'
-								? 'Transformer le rendez-vous en rappel'
-								: reportMode === 'nouveau'
-									? suiviKind === 'rappel'
-										? 'Transformer le rappel en rendez-vous'
-										: 'Nouveau rendez-vous'
-									: 'Reporter ' + (suiviKind === 'rdv' ? 'le rendez-vous' : 'le rappel')}
-						</p>
-						<p class="mt-0.5 text-[11px] leading-snug text-muted-foreground">
-							Choisissez une action et une nouvelle date.
-						</p>
-					</div>
-				</div>
+							<div class="w-[min(22rem,95vw)] space-y-3 p-3">
+								<div class="flex items-start gap-3 px-1 pt-0.5">
+									<span
+										class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"
+									>
+										<CalendarClock class="size-[18px]" strokeWidth={1.8} />
+									</span>
+									<div class="min-w-0 pt-0.5">
+										<p class="text-[13px] leading-snug font-semibold text-foreground">
+											{reportMode === 'rappel'
+												? 'Transformer le rendez-vous en rappel'
+												: reportMode === 'nouveau'
+													? suiviKind === 'rappel'
+														? 'Transformer le rappel en rendez-vous'
+														: 'Nouveau rendez-vous'
+													: 'Reporter ' + (suiviKind === 'rdv' ? 'le rendez-vous' : 'le rappel')}
+										</p>
+										<p class="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+											Choisissez une action et une nouvelle date.
+										</p>
+									</div>
+								</div>
 								{#if suiviKind === 'rdv' || suiviKind === 'rappel'}
-					<div class="space-y-1.5 rounded-2xl bg-card2 p-2">
+									<div class="space-y-1.5 rounded-2xl bg-card2 p-2">
 										<label
-							class={[
-								'flex cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors',
-								reportMode === 'reporter'
-									? 'border-brand/25 bg-card shadow-sm'
-									: 'border-transparent hover:bg-glass-2'
-							]}
+											class={[
+												'flex cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors',
+												reportMode === 'reporter'
+													? 'border-brand/25 bg-card shadow-sm'
+													: 'border-transparent hover:bg-glass-2'
+											]}
 										>
 											<input
 												type="radio"
 												bind:group={reportMode}
 												value="reporter"
-								class="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
+												class="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
 											/>
 											<span class="min-w-0">
-								<span class="block text-[12px] font-semibold text-foreground"
+												<span class="block text-[12px] font-semibold text-foreground"
 													>Reporter {suiviKind === 'rdv' ? "l'échéance" : 'le rappel'}</span
 												>
-								<span class="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground"
+												<span class="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground"
 													>Déplace l'échéance en cours.</span
 												>
 											</span>
 										</label>
 										<label
-							class={[
-								'flex cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors',
-								reportMode === 'nouveau'
-									? 'border-brand/25 bg-card shadow-sm'
-									: 'border-transparent hover:bg-glass-2'
-							]}
+											class={[
+												'flex cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors',
+												reportMode === 'nouveau'
+													? 'border-brand/25 bg-card shadow-sm'
+													: 'border-transparent hover:bg-glass-2'
+											]}
 										>
 											<input
 												type="radio"
 												bind:group={reportMode}
 												value="nouveau"
-								class="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
+												class="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
 											/>
 											<span class="min-w-0">
-								<span class="block text-[12px] font-semibold text-foreground"
+												<span class="block text-[12px] font-semibold text-foreground"
 													>{suiviKind === 'rappel'
 														? 'Transformer en rendez-vous'
 														: 'Nouveau rendez-vous'}</span
 												>
-								<span class="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground"
+												<span class="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground"
 													>{suiviKind === 'rappel'
 														? 'Le rappel redevient un rendez-vous, sans double comptage.'
 														: "L'ancien reste dans l'historique et reste compté."}</span
@@ -3237,24 +3269,25 @@
 										</label>
 										{#if suiviKind === 'rdv'}
 											<label
-								class={[
-									'flex cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors',
-									reportMode === 'rappel'
-										? 'border-brand/25 bg-card shadow-sm'
-										: 'border-transparent hover:bg-glass-2'
-								]}
+												class={[
+													'flex cursor-pointer items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors',
+													reportMode === 'rappel'
+														? 'border-brand/25 bg-card shadow-sm'
+														: 'border-transparent hover:bg-glass-2'
+												]}
 											>
 												<input
 													type="radio"
 													bind:group={reportMode}
 													value="rappel"
-									class="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
+													class="mt-0.5 size-4 shrink-0 accent-[var(--brand)]"
 												/>
 												<span class="min-w-0">
-									<span class="block text-[12px] font-semibold text-foreground"
+													<span class="block text-[12px] font-semibold text-foreground"
 														>Transformer en rappel</span
 													>
-									<span class="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground"
+													<span
+														class="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground"
 														>Le rendez-vous d'origine reste compté dans les statistiques.</span
 													>
 												</span>

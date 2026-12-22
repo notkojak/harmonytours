@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api.js';
 	import { authState } from '$lib/auth-state.svelte';
@@ -80,7 +81,9 @@
 
 	function produitsOf(v: { produits: { produit: string }[] }): string {
 		return v.produits
-			.map((p) => (p.produit.toLocaleLowerCase('fr-FR').includes('photovoltaïque') ? 'PV' : p.produit))
+			.map((p) =>
+				p.produit.toLocaleLowerCase('fr-FR').includes('photovoltaïque') ? 'PV' : p.produit
+			)
 			.join(', ');
 	}
 
@@ -92,11 +95,13 @@
 		paiement === 'financement' ? 'Financement' : paiement === 'comptant' ? 'Comptant' : '—';
 </script>
 
-<Card class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]">
+<Card
+	class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]"
+>
 	<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 		<div class="min-w-0">
 			<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-				<span class="text-[15px] leading-none" aria-hidden="true">🧾</span>
+				<PageGlyph href="/ventes" />
 				Ventes du mois
 				<Badge variant="secondary" class="rounded-full bg-card2 px-2">
 					{affichees.length} ventes
@@ -130,20 +135,25 @@
 				>
 					<span class="min-w-0">
 						<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<span class="text-[13.5px] leading-snug font-semibold text-foreground break-words">
+							<span class="text-[13.5px] leading-snug font-semibold break-words text-foreground">
 								{vente.contactName}
 							</span>
 							<span class="text-[10.5px] text-muted-foreground tabular-nums">
 								{formatDate(vente.date)}
 							</span>
 						</span>
-						<span class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">
+						<span
+							class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground"
+						>
 							<Avatar
 								photo={photoForName(vente.vendeurName)}
-								label={vendeurLabel.split(/\s+et\s+/i).map((part) => part[0]).join('')}
+								label={vendeurLabel
+									.split(/\s+et\s+/i)
+									.map((part) => part[0])
+									.join('')}
 								class="size-5 shrink-0 bg-muted text-[8px] font-bold text-muted-foreground"
 							/>
-							<span class="min-w-0 whitespace-normal leading-snug break-words">
+							<span class="min-w-0 leading-snug break-words whitespace-normal">
 								{vendeurLabel}
 							</span>
 						</span>
@@ -169,7 +179,9 @@
 							{/if}
 						</span>
 						{#if produits}
-							<span class="mt-1.5 block whitespace-normal text-[11px] leading-snug text-muted-foreground break-words">
+							<span
+								class="mt-1.5 block text-[11px] leading-snug break-words whitespace-normal text-muted-foreground"
+							>
 								{produits}
 							</span>
 						{/if}
@@ -183,7 +195,9 @@
 						</span>
 						<span class="flex shrink-0 flex-col items-end leading-tight tabular-nums">
 							<span class="text-[13.5px] font-bold text-foreground">{fmt(vente.totalTTC)} €</span>
-							<span class="mt-0.5 text-[10.5px] text-muted-foreground">{fmt(vente.totalHT)} € HT</span>
+							<span class="mt-0.5 text-[10.5px] text-muted-foreground"
+								>{fmt(vente.totalHT)} € HT</span
+							>
 						</span>
 					</span>
 				</button>

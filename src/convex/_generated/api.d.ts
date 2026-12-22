@@ -13,6 +13,7 @@ import type * as agences from "../agences.js";
 import type * as auth from "../auth.js";
 import type * as auth_mobile from "../auth_mobile.js";
 import type * as beastdoor from "../beastdoor.js";
+import type * as campagnes from "../campagnes.js";
 import type * as contacts from "../contacts.js";
 import type * as devis from "../devis.js";
 import type * as documents from "../documents.js";
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   auth_mobile: typeof auth_mobile;
   beastdoor: typeof beastdoor;
+  campagnes: typeof campagnes;
   contacts: typeof contacts;
   devis: typeof devis;
   documents: typeof documents;

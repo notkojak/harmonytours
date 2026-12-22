@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card/index.js';
 
 	// Page /books : la trame de prospection terrain Bravaux, avec les points de
@@ -519,7 +519,7 @@
 		<CardHeader class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/books']}</span>
+					<PageGlyph href="/books" />
 					Trame de prospection
 				</CardTitle>
 				<p class="mt-1 pl-6 text-[12px] font-medium text-muted-foreground">

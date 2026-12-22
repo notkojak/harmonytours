@@ -374,7 +374,7 @@
 			></div>
 
 			<div class="relative flex items-start gap-3.5">
-				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand text-white">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand text-primary-foreground">
 					<MapPin class="size-5" strokeWidth={2.1} />
 				</span>
 				<div class="min-w-0 flex-1">
@@ -487,7 +487,7 @@
 							</span>
 							<span
 								class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full transition-all duration-300 {actif
-									? 'scale-100 bg-brand text-white'
+									? 'scale-100 bg-brand text-primary-foreground'
 									: 'bg-glass-3 text-transparent'}"
 							>
 								<svg
@@ -628,7 +628,7 @@
 									aria-pressed={mois === n}
 									class="grid h-8 place-items-center rounded-lg text-[12.5px] font-bold tabular-nums transition-colors {mois ===
 									n
-										? 'bg-brand text-white shadow-sm'
+										? 'bg-brand text-primary-foreground shadow-sm'
 										: 'bg-card text-ink-soft hover:bg-glass-3'}"
 								>
 									{n}
@@ -761,7 +761,7 @@
 									class="flex animate-in items-center gap-2.5 rounded-2xl bg-brand/10 px-2.5 py-2 fade-in slide-in-from-bottom-2"
 								>
 									<span
-										class="grid size-8 shrink-0 place-items-center rounded-full bg-brand text-white"
+										class="grid size-8 shrink-0 place-items-center rounded-full bg-brand text-primary-foreground"
 									>
 										<MapPin class="size-3.5" strokeWidth={2.3} />
 									</span>
@@ -774,7 +774,7 @@
 										</span>
 									</span>
 									<span
-										class="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white"
+										class="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-primary-foreground"
 									>
 										place ouverte
 									</span>
@@ -814,7 +814,7 @@
 								<div
 									class="animate-in overflow-hidden rounded-2xl shadow-xl shadow-brand/15 fade-in slide-in-from-bottom-2"
 								>
-									<div class="flex items-center gap-2.5 bg-brand px-4 py-3 text-white">
+									<div class="flex items-center gap-2.5 bg-brand px-4 py-3 text-primary-foreground">
 										<span class="grid size-7 shrink-0 place-items-center rounded-full bg-white/20">
 											<LockOpen class="size-4" strokeWidth={2.6} />
 										</span>
@@ -853,7 +853,7 @@
 								<div
 									class="animate-in overflow-hidden rounded-2xl shadow-lg shadow-brand/10 fade-in slide-in-from-bottom-2"
 								>
-									<div class="flex items-center gap-2.5 bg-brand px-4 py-3 text-white">
+									<div class="flex items-center gap-2.5 bg-brand px-4 py-3 text-primary-foreground">
 										<span class="grid size-7 shrink-0 place-items-center rounded-full bg-white/20">
 											<CalendarDays class="size-4" strokeWidth={2.6} />
 										</span>

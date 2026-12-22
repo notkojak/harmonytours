@@ -129,7 +129,7 @@
 				Math.round(client.totalTTC * 100) / 100
 			]);
 		}
-		downloadCsv(datedName('harmony-clients'), rows);
+		downloadCsv(datedName('hunter-clients'), rows);
 	}
 
 	const HEAD_CELL =

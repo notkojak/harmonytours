@@ -669,6 +669,60 @@ export default defineSchema({
 		.index('by_agency_start', ['agencyId', 'start'])
 		.index('by_user_start', ['userId', 'start']),
 
+	// Campagnes de conquête de territoire (web ↔ Hunter).
+	campagnes: defineTable({
+		id: v.string(),
+		name: v.string(),
+		zoneExternalId: v.string(),
+		geometry: v.any(),
+		consigne: v.string(),
+		agencyId: v.optional(v.id('agences')),
+		assignedUserId: v.id('users'),
+		createdBy: v.id('users'),
+		totalHouses: v.number(),
+		inventoryStatus: v.string(),
+		inventoryVersion: v.number(),
+		inventoryError: v.optional(v.string()),
+		status: v.string(),
+		createdAt: v.number(),
+		updatedAt: v.number()
+	})
+		.index('by_doc_id', ['id'])
+		.index('by_agency', ['agencyId'])
+		.index('by_assigned', ['assignedUserId'])
+		.index('by_assigned_updated', ['assignedUserId', 'updatedAt']),
+
+	campagneMaisons: defineTable({
+		campaignId: v.string(),
+		houseKey: v.string(),
+		label: v.string(),
+		latitude: v.number(),
+		longitude: v.number(),
+		postalCode: v.optional(v.string()),
+		city: v.optional(v.string()),
+		createdAt: v.number()
+	})
+		.index('by_campaign', ['campaignId'])
+		.index('by_campaign_key', ['campaignId', 'houseKey']),
+
+	campagneSonnages: defineTable({
+		id: v.string(),
+		campaignId: v.string(),
+		houseKey: v.string(),
+		userId: v.id('users'),
+		deviceId: v.optional(v.string()),
+		rungAt: v.number(),
+		outcome: v.optional(v.string()),
+		createdAt: v.number(),
+		updatedAt: v.number(),
+		deletedAt: v.optional(v.number())
+	})
+		.index('by_doc_id', ['id'])
+		.index('by_campaign', ['campaignId'])
+		.index('by_campaign_house', ['campaignId', 'houseKey'])
+		.index('by_user', ['userId'])
+		.index('by_user_updated', ['userId', 'updatedAt']),
+
 	// Tables métier du projet.
 	stats: defineTable({
 		token: v.string(),

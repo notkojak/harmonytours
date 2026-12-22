@@ -1,25 +1,73 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
-@import '@fontsource-variable/inter';
+
+/* --------------------------------------------------------------------------
+   HUNTER — « Flat Noir ».
+   Typographie : Google Sans Flex, auto-hébergée localement (static/fonts/,
+   SIL Open Font License 1.1 — voir static/fonts/OFL-GoogleSansFlex.txt).
+   Palette neutre froide (#0D0D0F) + un seul accent bleu doux.
+   Aucune bordure, aucune ombre, aucun dégradé décoratif.
+   -------------------------------------------------------------------------- */
+@font-face {
+	font-family: 'Google Sans Flex';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/GoogleSansFlex-Regular.ttf') format('truetype');
+}
+@font-face {
+	font-family: 'Google Sans Flex';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/GoogleSansFlex-Medium.ttf') format('truetype');
+}
+@font-face {
+	font-family: 'Google Sans Flex';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/fonts/GoogleSansFlex-SemiBold.ttf') format('truetype');
+}
+@font-face {
+	font-family: 'Google Sans Flex';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/GoogleSansFlex-Bold.ttf') format('truetype');
+}
+@font-face {
+	font-family: 'Google Sans Flex';
+	font-style: normal;
+	font-weight: 800;
+	font-display: swap;
+	src: url('/fonts/GoogleSansFlex-ExtraBold.ttf') format('truetype');
+}
+@font-face {
+	font-family: 'Google Sans Flex';
+	font-style: normal;
+	font-weight: 900;
+	font-display: swap;
+	src: url('/fonts/GoogleSansFlex-Black.ttf') format('truetype');
+}
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant light (&:is(.light *));
 
 @theme {
-	/* Typographie : Inter partout — corps de texte et titres. Police servie par
-	   le projet (fichiers variables locaux, toutes les graisses de 100 à 900),
-	   donc pas d'appel à une fonte distante au chargement. */
-	--font-sans: 'Inter Variable', system-ui, sans-serif;
-	--font-display: 'Inter Variable', system-ui, sans-serif;
+	--font-sans: 'Google Sans Flex', ui-sans-serif, system-ui, sans-serif;
+	--font-display: 'Google Sans Flex', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-	/* Accent de marque (--bleu de bravaux.fr) */
+	/* Un seul accent : bleu doux. */
 	--color-brand: var(--brand);
-	/* Fond de la fenêtre, autour des panneaux (thème clair : noir profond) */
+	--color-brand-strong: var(--brand-strong);
+	--color-brand-soft: var(--brand-soft);
+	/* Fond de la fenêtre et barre de navigation : #0D0D0F. */
 	--color-chrome: var(--chrome);
 
-	/* Palette thémable (claire par défaut, sombre via .dark) */
+	/* Surfaces tonales neutres (sombre par défaut, clair via .light). */
 	--color-base: var(--base);
 	--color-surface: var(--surface);
 	--color-card2: var(--card2);
@@ -28,15 +76,13 @@
 	--color-ink: var(--ink);
 	--color-ink-soft: var(--ink-soft);
 	--color-ink-mute: var(--ink-mute);
-	/* Voiles discrets (hovers, badges) : noirs en clair, blancs en sombre */
 	--color-glass-1: var(--glass-1);
 	--color-glass-2: var(--glass-2);
 	--color-glass-3: var(--glass-3);
 
-	/* Échelle d'arrondis bravaux.fr : cartes 18px, panneaux 48px, pastilles pleines. */
-	--radius-2xl: 1.25rem; /* 20px — --r-carte */
-	--radius-3xl: 1.5rem; /* 24px — champs multilignes */
-	--radius-4xl: 2rem; /* 32px — panneau */
+	--radius-2xl: 1.25rem;
+	--radius-3xl: 1.5rem;
+	--radius-4xl: 2rem;
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-sidebar-border: var(--sidebar-border);
 	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -64,122 +110,126 @@
 	--color-primary: var(--primary);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
-	--color-card: var(--card);
 	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
 	--color-foreground: var(--foreground);
 	--color-background: var(--background);
-	--radius-sm: 0.625rem; /* 10px */
-	--radius-md: 0.75rem; /* 12px */
-	--radius-lg: 0.875rem; /* 14px */
-	--radius-xl: 1rem; /* 16px */
+	--radius-sm: 0.625rem;
+	--radius-md: 0.75rem;
+	--radius-lg: 0.875rem;
+	--radius-xl: 1rem;
 }
 
-/* Mode clair : identité bravaux.fr, appliquée par défaut. */
+/* Mode clair : blanc et gris froids, même accent bleu.
+   La barre latérale et la barre supérieure restent #0D0D0F dans les deux thèmes. */
 :root,
 .light {
 	color-scheme: light;
-	/* Tokens de marque, repris tels quels du site */
-	--brand: #24a2b3; /* --bleu */
-	--chrome: #0d0d0f; /* fond de la fenêtre, autour des panneaux */
-	--base: #f6f6f7; /* --fond */
-	--surface: #ffffff; /* --blanc */
-	--card2: #f4f4f5; /* blocs intérieurs, sans trait */
-	--line: #eeeef1; /* --trait, volontairement très clair */
-	--line-strong: #dededf; /* --filet */
-	--ink: #0b0b0c; /* --noir */
-	--ink-soft: #5f5f66; /* --texte */
-	--ink-mute: #94949b; /* placeholder */
-	--glass-1: rgba(0, 0, 0, 0.025);
-	--glass-2: rgba(0, 0, 0, 0.045);
-	--glass-3: rgba(0, 0, 0, 0.075);
-	--ombre: 0 10px 30px -18px rgba(0, 0, 0, 0.22);
-	--ombre-forte: 0 14px 34px -16px rgba(0, 0, 0, 0.35);
-	--background: #f4f4f4;
-	--foreground: #000000;
-	--card: #ffffff;
-	--card-foreground: #000000;
+	--brand: #2563eb;
+	--brand-strong: #1d4ed8;
+	--brand-soft: rgba(37, 99, 235, 0.1);
+	--chrome: #0d0d0f;
+	--base: #eef0f5;
+	--surface: #ffffff;
+	--card: #f5f7fb;
+	--card2: #eaedf4;
+	--line: #eef0f5;
+	--line-strong: #e2e5ee;
+	--ink: #101218;
+	--ink-soft: #545b6c;
+	--ink-mute: #686f80;
+	--glass-1: rgba(16, 18, 24, 0.03);
+	--glass-2: rgba(16, 18, 24, 0.05);
+	--glass-3: rgba(16, 18, 24, 0.08);
+	--ombre: none;
+	--ombre-forte: none;
+	--background: #eef0f5;
+	--foreground: #101218;
+	--card-foreground: #101218;
 	--popover: #ffffff;
-	--popover-foreground: #000000;
-	--primary: #000000;
+	--popover-foreground: #101218;
+	--primary: #2563eb;
 	--primary-foreground: #ffffff;
-	--secondary: #f4f4f4;
-	--secondary-foreground: #000000;
-	--muted: #f1f1f1;
-	--muted-foreground: #5a5a5a;
-	--accent: #ececec;
-	--accent-foreground: #000000;
-	--destructive: #cf2e2e;
+	--secondary: #e8ebf2;
+	--secondary-foreground: #101218;
+	--muted: #eef0f5;
+	--muted-foreground: #545b6c;
+	--accent: #e2e5ee;
+	--accent-foreground: #101218;
+	--destructive: #c62828;
 	--destructive-foreground: #ffffff;
-	--border: #e6e6e6;
-	--input: #cdcdcd;
-	--ring: #24a2b3;
-	--chart-1: #000000;
-	--chart-2: #5a5a5a;
-	--chart-3: #24a2b3;
-	--chart-4: #8a8a8a;
-	--chart-5: #d4d4d4;
+	--border: #eef0f5;
+	--input: #e2e5ee;
+	--ring: #2563eb;
+	--chart-1: #2563eb;
+	--chart-2: #60a5fa;
+	--chart-3: #101218;
+	--chart-4: #737a8c;
+	--chart-5: #d4d8e3;
 	--radius: 1.125rem;
 	--sidebar: #0d0d0f;
-	--sidebar-foreground: #f4f4f5;
-	--sidebar-primary: #ffffff;
-	--sidebar-primary-foreground: #000000;
-	--sidebar-accent: rgba(255, 255, 255, 0.08);
+	--sidebar-foreground: #f5f5f7;
+	--sidebar-primary: #8ab4f8;
+	--sidebar-primary-foreground: #0b1b33;
+	--sidebar-accent: #1d1d22;
 	--sidebar-accent-foreground: #ffffff;
-	--sidebar-border: rgba(255, 255, 255, 0.08);
-	--sidebar-ring: #24a2b3;
+	--sidebar-border: #0d0d0f;
+	--sidebar-ring: #8ab4f8;
 }
 
-/* Mode sombre : la même identité, transposée sur du graphite. */
+/* Mode sombre : #0D0D0F et graphite froid, bleu doux pour l'action. */
 .dark {
 	color-scheme: dark;
-	--brand: #24a2b3;
+	--brand: #8ab4f8;
+	--brand-strong: #a8c8ff;
+	--brand-soft: rgba(138, 180, 248, 0.14);
 	--chrome: #0d0d0f;
-	--base: #0a0a0b;
-	--surface: #121214;
-	--card2: #17171a;
-	--line: #232327;
-	--line-strong: #33333a;
-	--ink: #f6f6f6;
-	--ink-soft: #a5a5ac;
-	--ink-mute: #6d6d75;
-	--glass-1: rgba(255, 255, 255, 0.025);
-	--glass-2: rgba(255, 255, 255, 0.05);
-	--glass-3: rgba(255, 255, 255, 0.08);
-	--ombre: 0 10px 30px -18px rgba(0, 0, 0, 0.6);
-	--ombre-forte: 0 14px 34px -16px rgba(0, 0, 0, 0.7);
-	--background: #0a0a0b;
-	--foreground: #f6f6f6;
-	--card: #121214;
-	--card-foreground: #f6f6f6;
-	--popover: #141417;
-	--popover-foreground: #f6f6f6;
-	--primary: #ffffff;
-	--primary-foreground: #000000;
-	--secondary: #1a1a1e;
-	--secondary-foreground: #f6f6f6;
-	--muted: #17171a;
-	--muted-foreground: #a5a5ac;
-	--accent: #1e1e23;
-	--accent-foreground: #f6f6f6;
-	--destructive: #ef4444;
-	--destructive-foreground: #ffffff;
-	--border: #232327;
-	--input: #33333a;
-	--ring: #24a2b3;
-	--chart-1: #f6f6f6;
-	--chart-2: #a5a5ac;
-	--chart-3: #24a2b3;
-	--chart-4: #6d6d75;
-	--chart-5: #33333a;
+	--base: #0d0d0f;
+	--surface: #131316;
+	--card: #1b1b20;
+	--card2: #25252c;
+	--line: #1b1b20;
+	--line-strong: #25252c;
+	--ink: #f5f5f7;
+	--ink-soft: #a6a6b2;
+	--ink-mute: #8e8e9b;
+	--glass-1: rgba(255, 255, 255, 0.035);
+	--glass-2: rgba(255, 255, 255, 0.06);
+	--glass-3: rgba(255, 255, 255, 0.1);
+	--ombre: none;
+	--ombre-forte: none;
+	--background: #0d0d0f;
+	--foreground: #f5f5f7;
+	--card-foreground: #f5f5f7;
+	--popover: #1d1d23;
+	--popover-foreground: #f5f5f7;
+	--primary: #8ab4f8;
+	--primary-foreground: #0b1b33;
+	--secondary: #26262e;
+	--secondary-foreground: #f5f5f7;
+	--muted: #202027;
+	--muted-foreground: #a6a6b2;
+	--accent: #2d2d36;
+	--accent-foreground: #f5f5f7;
+	--destructive: #ff7a85;
+	--destructive-foreground: #2a090d;
+	--border: #1b1b20;
+	--input: #25252c;
+	--ring: #8ab4f8;
+	--chart-1: #8ab4f8;
+	--chart-2: #b7d2ff;
+	--chart-3: #f5f5f7;
+	--chart-4: #a6a6b2;
+	--chart-5: #555560;
 	--radius: 1.125rem;
 	--sidebar: #0d0d0f;
-	--sidebar-foreground: #f6f6f6;
-	--sidebar-primary: #ffffff;
-	--sidebar-primary-foreground: #000000;
-	--sidebar-accent: #1e1e23;
-	--sidebar-accent-foreground: #f6f6f6;
-	--sidebar-border: #232327;
-	--sidebar-ring: #24a2b3;
+	--sidebar-foreground: #f5f5f7;
+	--sidebar-primary: #8ab4f8;
+	--sidebar-primary-foreground: #0b1b33;
+	--sidebar-accent: #1d1d22;
+	--sidebar-accent-foreground: #ffffff;
+	--sidebar-border: #0d0d0f;
+	--sidebar-ring: #8ab4f8;
 }
 
 html,
@@ -196,9 +246,9 @@ body {
 	line-height: 1.55;
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
+	font-feature-settings: 'ss01' on;
 }
 
-/* Titres en Inter, serrés comme sur bravaux.fr */
 h1,
 h2,
 h3,
@@ -207,29 +257,26 @@ h5,
 h6 {
 	font-family: var(--font-display);
 	font-weight: 600;
-	letter-spacing: -0.02em;
-	line-height: 1.15;
+	letter-spacing: -0.025em;
+	line-height: 1.12;
 }
 
-/* Barres de squelettes (chargement) */
+/* Barres de squelettes : aplat tonique, pas de dégradé. */
 .skeleton {
-	background: linear-gradient(90deg, var(--card2) 25%, var(--line) 37%, var(--card2) 63%);
-	background-size: 400% 100%;
-	animation: skeleton-pulse 1.4s ease infinite;
+	background: var(--card2);
+	animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes skeleton-pulse {
-	0% {
-		background-position: 100% 50%;
-	}
+	0%,
 	100% {
-		background-position: 0 50%;
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.5;
 	}
 }
 
-/* Fine barre de défilement pour rester discret.
-   Dans @layer base : hors couche, cette règle `*` écraserait les utilitaires
-   `[scrollbar-width:none]` (les styles non layerés passent devant les layers). */
 @layer base {
 	* {
 		scrollbar-width: thin;
@@ -238,17 +285,15 @@ h6 {
 }
 
 ::selection {
-	background: color-mix(in srgb, var(--brand) 26%, transparent);
+	background: color-mix(in srgb, var(--brand) 30%, transparent);
 }
 
-/* Autofill : garder le fond du champ au lieu du jaune du navigateur */
+/* Autofill : garder le texte du thème. */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
 	-webkit-text-fill-color: var(--foreground);
 	caret-color: var(--foreground);
-	box-shadow: 0 0 0 1000px var(--card) inset;
-	transition: background-color 9999s ease-in-out 0s;
 }
 
 @layer base {
@@ -265,10 +310,37 @@ input:-webkit-autofill:focus {
 	[role='button']:not(:disabled) {
 		cursor: pointer;
 	}
-	/* Anneau de focus bleu de marque sur les éléments de navigation */
-	a:focus-visible,
-	summary:focus-visible {
-		outline: 2px solid var(--brand);
-		outline-offset: 3px;
+}
+
+/* --------------------------------------------------------------------------
+   RÈGLES FLAT NOIR — s'appliquent à toute l'application.
+   1. Aucune bordure visible (les largeurs restent pour ne pas décaler les mises en page).
+   2. Aucune ombre, aucun anneau décoratif : la hiérarchie passe par les aplats.
+   3. Aucun dégradé Tailwind décoratif : les fonds sont des couleurs unies.
+   4. Le focus clavier reste visible via un contour bleu doux, hors flux.
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+	border-color: transparent !important;
+	box-shadow: none !important;
+}
+
+[class*='bg-gradient-'],
+[class*='bg-linear-'],
+[class*='bg-radial'] {
+	background-image: none !important;
+}
+
+:focus-visible {
+	outline: 2px solid var(--brand) !important;
+	outline-offset: 2px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		scroll-behavior: auto !important;
 	}
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import {
 		ArrowDownRight,
 		ArrowUpRight,
@@ -111,7 +111,7 @@
 				p.tauxObjectif ?? ''
 			]);
 		}
-		downloadCsv(datedName(`harmony-direction-${mois}`), rows);
+		downloadCsv(datedName(`hunter-direction-${mois}`), rows);
 	}
 </script>
 
@@ -128,9 +128,7 @@
 			<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 				<div class="min-w-0">
 					<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-						<span class="text-[15px] leading-none" aria-hidden="true"
-							>{pageEmojis['/direction']}</span
-						>
+						<PageGlyph href="/direction" />
 						Direction
 						<span class="text-[12px] font-normal text-muted-foreground capitalize"
 							>{moisLisible}</span

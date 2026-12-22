@@ -26,7 +26,7 @@ export const SUIVI_TIMES = [
  *   la même bordure/surface.
  */
 export const CONTACT_FIELD_CLASS =
-	'h-10 w-full rounded-xl border border-transparent bg-card2 px-3.5 text-[13px] text-foreground shadow-none transition-colors hover:bg-card2/80 focus-visible:border-brand focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15 data-[size=default]:h-10';
+	'h-10 w-full rounded-xl bg-card2 px-3.5 text-[13px] text-foreground transition-colors hover:bg-card2/80 focus-visible:bg-card2 data-[size=default]:h-10';
 
 export const CONTACT_SECTION_CLASS = 'rounded-2xl bg-card2/60 p-4';
 
@@ -61,7 +61,7 @@ export function suiviTileIconClass(active: boolean, ton: 'rdv' | 'rappel'): stri
 	if (ton === 'rdv') {
 		return [
 			'grid size-7 shrink-0 place-items-center rounded-lg transition-colors',
-			active ? 'bg-brand text-white' : 'bg-brand/12 text-brand'
+			active ? 'bg-brand text-primary-foreground' : 'bg-brand/15 text-brand'
 		].join(' ');
 	}
 	return [

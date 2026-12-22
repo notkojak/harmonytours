@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
@@ -158,7 +159,7 @@
 	<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 		<div class="min-w-0">
 			<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-				<span class="text-[15px] leading-none" aria-hidden="true">📅</span>
+				<PageGlyph href="/agenda" />
 				{planningTitle}
 				<Badge variant="secondary" class="rounded-full bg-card2 px-2">
 					{dayItems.length + dueReminders.length}

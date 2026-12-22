@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { onMount, tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { env } from '$env/dynamic/public';
@@ -1371,7 +1371,7 @@
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/zones']}</span>
+					<PageGlyph href="/zones" />
 					Zones de prospection
 				</CardTitle>
 			</div>
@@ -1845,7 +1845,7 @@
 </Dialog>
 
 <style>
-	/* Contrôles mapbox assortis au thème sombre Harmony */
+	/* Contrôles mapbox assortis au thème sombre Hunter */
 	:global(.mapboxgl-ctrl-group) {
 		background: #17171a !important;
 		border: 1px solid #27272c !important;

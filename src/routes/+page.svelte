@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SlidersHorizontal } from '@lucide/svelte';
+	import { ArrowRight, SlidersHorizontal, Trophy } from '@lucide/svelte';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../convex/_generated/api.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -8,7 +8,8 @@
 	import DashboardHero from '$lib/components/dashboard/dashboard-hero.svelte';
 	import ObjectivesDialog from '$lib/components/ObjectivesDialog.svelte';
 	import TeamMembersTable from '$lib/components/dashboard/team-members-table.svelte';
-	import { pageEmojis, type TeamMember } from '$lib/data/dashboard';
+	import type { TeamMember } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import VentesList from '$lib/components/dashboard/ventes-list.svelte';
 	import ZonePreview from '$lib/components/dashboard/zone-preview.svelte';
 	import { statsPeriod } from '$lib/stats-period.svelte';
@@ -49,6 +50,42 @@
 	<!-- Accueil du jour : présentation + météo horaire -->
 	<DashboardHero date={statsPeriod.date} />
 
+	<!-- Entrée dans l’univers RPG : le QG du chasseur -->
+	<a
+		href="/rpg"
+		class="group relative flex flex-col gap-4 overflow-hidden rounded-[24px] bg-card px-5 py-4 no-underline transition-colors duration-200 hover:bg-card2 sm:flex-row sm:items-center"
+	>
+		<div class="relative flex min-w-0 flex-1 items-center gap-4">
+			<span
+				class="grid size-[52px] shrink-0 place-items-center rounded-[16px] bg-[#8AB4F8] text-[#0B1B33]"
+			>
+				<Trophy class="size-6" strokeWidth={1.9} />
+			</span>
+			<div class="min-w-0 flex-1">
+				<p class="text-[9.5px] font-bold tracking-[0.2em] text-brand uppercase">
+					Aventure & progression
+				</p>
+				<p
+					class="mt-1 font-display text-[18px] leading-tight font-semibold tracking-[-0.025em] text-foreground"
+				>
+					QG du chasseur
+				</p>
+				<p class="mt-1 text-[12px] leading-snug font-medium text-muted-foreground">
+					Quêtes, butin, talents et territoire : transforme ta prospection en aventure.
+				</p>
+			</div>
+		</div>
+		<span
+			class="relative inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-4 py-2.5 text-[12px] font-bold tracking-[0.01em] text-primary-foreground transition-colors group-hover:bg-brand-strong sm:w-auto"
+		>
+			Ouvrir le QG
+			<ArrowRight
+				class="size-3.5 transition-transform group-hover:translate-x-0.5"
+				strokeWidth={2.1}
+			/>
+		</span>
+	</a>
+
 	<!-- Dossiers bloquants (carte masquée si aucun dossier en erreur) -->
 	<BlockingDossiers />
 
@@ -59,7 +96,7 @@
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/']}</span>
+					<PageGlyph href="/" />
 					Tableau de bord
 				</CardTitle>
 				<p class="mt-1 pl-6 text-[12px] font-medium text-muted-foreground">

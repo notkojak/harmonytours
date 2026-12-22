@@ -41,6 +41,7 @@ export type DoorStatus =
 	| 'refus' // Traitées
 	| 'refus_question' // Questions posées
 	| 'non_present' // Non présent
+	| 'porte_sonnee' // Porte sonnée (résultat non qualifié)
 	| 'etude' // Catalogue
 	| 'deballe' // Déballe
 	| 'rdv' // RDV
@@ -52,6 +53,7 @@ const STATUS_LABELS: Record<string, string> = {
 	refus: 'Traitées',
 	refus_question: 'Questions posées',
 	non_present: 'Non présent',
+	porte_sonnee: 'Porte sonnée',
 	etude: 'Catalogue',
 	deballe: 'Déballe',
 	rdv: 'RDV',
@@ -71,6 +73,7 @@ const STATUS_COLORS: Record<string, { dot: string; badge: string }> = {
 	refus: { dot: 'bg-destructive', badge: 'bg-destructive/15 text-destructive' },
 	refus_question: { dot: 'bg-amber-500', badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' },
 	non_present: { dot: 'bg-ink-mute', badge: 'bg-glass-3 text-ink-mute' },
+	porte_sonnee: { dot: 'bg-brand/30', badge: 'bg-brand/10 text-brand' },
 	etude: { dot: 'bg-brand/40', badge: 'bg-brand/10 text-brand' },
 	deballe: { dot: 'bg-brand/60', badge: 'bg-brand/12 text-brand' },
 	rdv: { dot: 'bg-brand', badge: 'bg-brand/15 text-brand' },
@@ -89,6 +92,7 @@ const STATUS_PIN: Record<string, string> = {
 	refus: '#cf2e2e', // rouge de la charte
 	refus_question: '#d28a16', // ambre
 	non_present: '#8a8a8a', // gris
+	porte_sonnee: '#5cbfcc', // porte sonnée
 	etude: '#9ad8e0', // bleu très pâle
 	deballe: '#5cbfcc', // bleu clair
 	rdv: '#24a2b3', // bleu de marque
@@ -101,6 +105,7 @@ const STATUS_RGB: Record<string, string> = {
 	refus: 'rgba(207,46,46,0.85)',
 	refus_question: 'rgba(210,138,22,0.9)',
 	non_present: 'rgba(138,138,138,0.85)',
+	porte_sonnee: 'rgba(92,191,204,0.9)',
 	etude: 'rgba(154,216,224,0.85)',
 	deballe: 'rgba(92,191,204,0.9)',
 	rdv: 'rgba(36,162,179,0.85)',

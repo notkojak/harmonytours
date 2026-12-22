@@ -22,7 +22,7 @@
 		'Relevé bancaire',
 		"Avis d'imposition",
 		'Bon de commande',
-		'Attestations Harmony'
+		'Attestations Hunter'
 	];
 
 	let {

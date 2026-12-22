@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageEmojis } from '$lib/data/dashboard';
+	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
 	import { ArrowLeft, CircleCheck, Percent, Plus, Search, TriangleAlert, X } from '@lucide/svelte';
 	import {
 		chiffrer,
@@ -332,8 +332,7 @@
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 py-5">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
-					<span class="text-[15px] leading-none" aria-hidden="true">{pageEmojis['/chiffrage']}</span
-					>
+					<PageGlyph href="/chiffrage" />
 					Chiffrage
 				</CardTitle>
 				<p class="mt-1 pl-6 text-[11.5px] font-medium text-muted-foreground">

@@ -48,7 +48,7 @@
 </script>
 
 {#if pathname === '/connexion'}
-	<div class="relative flex min-h-screen items-center justify-center bg-base px-4">
+	<div class="min-h-screen bg-base">
 		{@render children()}
 	</div>
 {:else}
@@ -60,9 +60,7 @@
 		>
 			<!-- Filtres de période (jour / semaine / mois) : uniquement sur le tableau de bord. -->
 			<Topbar onMenu={() => (mobileNavOpen = true)} showPeriod={pathname === '/'} />
-			<div
-				class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px] bg-surface shadow-[0_24px_60px_-32px_rgba(0,0,0,0.55)]"
-			>
+			<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[24px] bg-surface">
 				<div
 					class={[
 						'min-h-0 flex-1 overflow-y-auto',

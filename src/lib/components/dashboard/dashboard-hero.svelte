@@ -74,10 +74,10 @@
 
 <!-- Accueil : météo à gauche, planning et rappels à droite. -->
 <section
-	class="grid grid-cols-1 gap-3 rounded-[22px] bg-gradient-to-br from-brand/[0.07] via-card2/50 to-card2/25 p-3 sm:p-4 xl:grid-cols-[minmax(250px,0.82fr)_minmax(0,1.7fr)] xl:items-stretch xl:gap-4"
+	class="grid grid-cols-1 gap-3 rounded-[24px] bg-card p-3 sm:p-4 xl:grid-cols-[minmax(250px,0.82fr)_minmax(0,1.7fr)] xl:items-stretch xl:gap-4"
 	aria-labelledby="accueil-titre"
 >
-	<div class="flex min-w-0 flex-col rounded-2xl bg-card/70 p-4 sm:p-5">
+	<div class="flex min-w-0 flex-col rounded-2xl bg-card p-4 sm:p-5">
 		<div>
 			<p class="text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
 				{dateLabel}
@@ -146,7 +146,7 @@
 		</div>
 	</div>
 
-	<div class="min-h-[320px] rounded-2xl bg-card/70 px-1 sm:px-2 xl:min-h-[380px]">
+	<div class="min-h-[320px] rounded-2xl bg-card px-1 sm:px-2 xl:min-h-[380px]">
 		<DayCalendar {date} embedded />
 	</div>
 </section>

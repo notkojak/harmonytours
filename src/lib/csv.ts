@@ -25,7 +25,7 @@ export function downloadCsv(filename: string, rows: CsvCell[][]): void {
 	URL.revokeObjectURL(url);
 }
 
-/** Nom de fichier daté : harmony-clients-2026-10-30.csv */
+/** Nom de fichier daté : hunter-clients-2026-10-30.csv */
 export function datedName(prefix: string): string {
 	const d = new Date();
 	const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(

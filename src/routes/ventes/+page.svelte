@@ -214,7 +214,7 @@
 				Math.round(vente.totalTTC * 100) / 100
 			]);
 		}
-		downloadCsv(datedName('harmony-ventes'), rows);
+		downloadCsv(datedName('hunter-ventes'), rows);
 	}
 </script>
 

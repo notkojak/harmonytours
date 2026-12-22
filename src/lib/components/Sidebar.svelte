@@ -5,6 +5,7 @@
 		BarChart3,
 		Calculator,
 		CalendarDays,
+		Flag,
 		Contact,
 		KeyRound,
 		LayoutDashboard,
@@ -19,27 +20,28 @@
 		ShieldCheck,
 		Sprout,
 		Terminal,
+		Trophy,
 		UserPlus,
 		Users
 	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
-	import { navSections, quickLinks, pageEmojis } from '$lib/data/dashboard';
+	import { navSections, quickLinks } from '$lib/data/dashboard';
 	import { page } from '$app/state';
 	import { authState } from '$lib/auth-state.svelte';
 	import { signOut } from '$lib/convex-auth';
 	import { canAccessAdministration, capitalizeRole } from '$lib/data/roles';
-	import AgencySwitcher from './AgencySwitcher.svelte';
 	import NewContactDialog from './NewContactDialog.svelte';
 	import Avatar from './Avatar.svelte';
+	import Logo from '$lib/components/brand/Logo.svelte';
 
 	// Tiroir mobile : sur écran < lg, la sidebar devient un panneau coulissant.
 	let { mobileOpen = $bindable(false) }: { mobileOpen?: boolean } = $props();
 
 	// Ferme le tiroir après une navigation (le contenu desktop reste inchangé).
 	// On compare le chemin précédent : ne pas lire `mobileOpen` ici, sinon l'effet
-	// se re-déclencherait à l'ouverture et refermerait le tiroir aussitôt.
+	// se redéclencherait à l'ouverture et refermerait le tiroir aussitôt.
 	let lastPath = $state(page.url.pathname);
 	$effect(() => {
 		const current = page.url.pathname;
@@ -62,12 +64,14 @@
 		shield: ShieldCheck,
 		sprout: Sprout,
 		map: Map,
+		flag: Flag,
 		chart: BarChart3,
 		plus: Plus,
 		receipt: Receipt,
 		library: Library,
 		terminal: Terminal,
-		logIn: LogIn
+		logIn: LogIn,
+		trophy: Trophy
 	};
 
 	function isActive(href: string) {
@@ -92,7 +96,7 @@
 	});
 
 	// Employé licencié : déconnexion immédiate, même si son JWT est encore
-	// valable. La session est révoquée côté serveur et il revient à /connexion.
+	// valable. La session est révoquée côté serveur et il revient vers /connexion.
 	let expelled = false;
 	$effect(() => {
 		if (expelled || profile.data?.statut !== 'viré') return;
@@ -124,15 +128,21 @@
 
 <aside
 	class={[
-		'fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-hidden bg-sidebar px-3 pt-4 pb-4 text-sidebar-foreground transition-transform duration-200 lg:static lg:z-auto lg:my-2 lg:ml-2 lg:w-64 lg:max-w-none lg:translate-x-0 lg:overflow-hidden lg:rounded-[20px] lg:pt-2',
+		'fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-hidden bg-sidebar px-3 pt-4 pb-4 text-sidebar-foreground transition-transform duration-200 lg:static lg:z-auto lg:m-0 lg:w-[264px] lg:max-w-none lg:translate-x-0 lg:overflow-hidden lg:rounded-none lg:pt-5',
 		mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'
 	].join(' ')}
 >
-	<!-- Switcher d'agence -->
-	<AgencySwitcher />
+	<!-- Signature de marque -->
+	<a
+		href="/"
+		class="mx-1 mb-5 flex items-center rounded-xl no-underline transition-opacity hover:opacity-95"
+		aria-label="Hunter, accueil"
+	>
+		<Logo size={38} tone="dark" class="text-[#FAFAFA]" />
+	</a>
 
 	<div
-		class="mt-5 min-h-0 flex-1 [scrollbar-width:none] space-y-4 overflow-y-auto [&::-webkit-scrollbar]:hidden"
+		class="mt-2 min-h-0 flex-1 [scrollbar-width:none] space-y-4 overflow-y-auto [&::-webkit-scrollbar]:hidden"
 	>
 		{#each navSections as section}
 			{#if section.label === 'Gestion' && !canAccessAdministration(profile.data?.role)}
@@ -142,7 +152,7 @@
 				<div>
 					{#if section.label}
 						<p
-							class="mb-2 px-2 text-[10px] font-semibold tracking-[0.16em] text-white/35 uppercase"
+							class="mb-1.5 px-2.5 text-[9.5px] font-bold tracking-[0.2em] text-white/35 uppercase"
 						>
 							{section.label}
 						</p>
@@ -150,36 +160,50 @@
 					<nav class="space-y-0.5">
 						{#each section.items as item}
 							{@const ItemIcon = icons[item.icon]}
+							{@const active = isActive(item.href)}
 							{#if item.href === '/administration' && !canAccessAdministration(profile.data?.role)}
 								<!-- Administration : réservé aux managers -->
 							{:else}
 								<a
 									href={item.href}
+									aria-current={active ? 'page' : undefined}
 									class={[
-										'relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors',
-										isActive(item.href)
-											? 'bg-[#222224] font-semibold text-white'
-											: 'font-medium text-white/60 hover:bg-[#222224] hover:text-white'
+										'group relative flex items-center gap-2.5 rounded-xl px-2.5 py-[8.5px] text-[13px] transition-colors duration-150',
+										active
+											? 'bg-[#1D1D22] font-semibold text-white'
+											: 'font-medium text-white/55 hover:bg-[#18181C] hover:text-white'
 									].join(' ')}
 								>
-									{#if pageEmojis[item.href]}
-										<span class="w-4 shrink-0 text-center text-[14px] leading-none"
-											>{pageEmojis[item.href]}</span
-										>
-									{:else}
-										<ItemIcon class="size-4" strokeWidth={1.7} />
+									{#if active}
+										<span
+											class="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[#8AB4F8]"
+											aria-hidden="true"
+										></span>
 									{/if}
+									<ItemIcon
+										class={[
+											'size-[17px] shrink-0 transition-colors',
+											active ? 'text-[#8AB4F8]' : 'text-white/40 group-hover:text-white/80'
+										].join(' ')}
+										strokeWidth={1.75}
+									/>
 									<span class="min-w-0 flex-1">{item.label}</span>
 									{#if item.href === '/contacts' && contactsCount > 0}
 										<span
-											class="rounded-full bg-white/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-white/80"
+											class={[
+												'rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums',
+												active ? 'bg-[#8AB4F8]/15 text-[#8AB4F8]' : 'bg-white/[0.08] text-white/70'
+											].join(' ')}
 										>
 											{contactsCount}
 										</span>
 									{/if}
 									{#if item.href === '/clients' && clientsCount > 0}
 										<span
-											class="rounded-full bg-white/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-white/80"
+											class={[
+												'rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums',
+												active ? 'bg-[#8AB4F8]/15 text-[#8AB4F8]' : 'bg-white/[0.08] text-white/70'
+											].join(' ')}
 										>
 											{clientsCount}
 										</span>
@@ -194,14 +218,17 @@
 
 		<!-- Liens rapides -->
 		{#if quickLinks.length > 0}
-			<div class="mt-4 space-y-0.5 border-t border-white/10 pt-4">
+			<div class="mt-4 space-y-0.5 border-t border-white/[0.07] pt-4">
 				{#each quickLinks as item}
 					{@const ItemIcon = icons[item.icon]}
 					<a
 						href={item.href}
-						class="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/60 transition-colors hover:bg-[#222224] hover:text-white"
+						class="group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium text-white/55 transition-colors hover:bg-[#18181C] hover:text-white"
 					>
-						<ItemIcon class="size-4" strokeWidth={1.7} />
+						<ItemIcon
+							class="size-[17px] text-white/40 group-hover:text-white/80"
+							strokeWidth={1.75}
+						/>
 						<span>{item.label}</span>
 					</a>
 				{/each}
@@ -213,26 +240,28 @@
 		<button
 			type="button"
 			onclick={() => (contactOpen = true)}
-			class="flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-white px-4 text-[12.5px] font-bold tracking-[0.06em] text-black uppercase transition-all hover:bg-white/90"
+			class="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#8AB4F8] px-4 text-[12.5px] font-bold tracking-[0.01em] text-[#0B1B33] transition-colors duration-150 hover:bg-[#A8C8FF] active:bg-[#79A8F2]"
 		>
-			<UserPlus class="size-4" strokeWidth={1.7} />
-			<span>Nouveau Contact</span>
+			<UserPlus class="size-4" strokeWidth={2} />
+			<span>Nouveau contact</span>
 		</button>
 
 		{#if authState.isAuthenticated}
-			<div class="rounded-xl bg-white/5 p-3">
+			<div class="rounded-2xl bg-[#151519] p-3">
 				{#if profile.data}
 					<div class="flex items-center gap-2.5">
-						<Avatar
-							photo={profile.data.photo}
-							label={(profile.data.firstName ?? profile.data.email ?? '')[0]?.toUpperCase()}
-							class="size-9 shrink-0 bg-white/15 text-sm font-bold text-white"
-						/>
+						<div class="rounded-full">
+							<Avatar
+								photo={profile.data.photo}
+								label={(profile.data.firstName ?? profile.data.email ?? '')[0]?.toUpperCase()}
+								class="size-9 shrink-0 bg-[#2D2D36] text-sm font-bold text-white"
+							/>
+						</div>
 						<div class="min-w-0 flex-1 leading-tight">
 							<p class="truncate text-[13px] font-semibold text-white">
 								{nomComplet}
 							</p>
-							<p class="mt-0.5 truncate text-[11.5px] font-medium text-white/45">
+							<p class="mt-0.5 truncate text-[11px] font-medium text-white/45">
 								{capitalizeRole(profile.data.role)}
 							</p>
 						</div>
@@ -246,24 +275,25 @@
 						</div>
 					</div>
 				{:else}
-					<p class="text-[13px] font-semibold text-white">Bonjour 😊</p>
+					<p class="text-[13px] font-semibold text-white">Bonjour</p>
+					<p class="mt-0.5 text-[11px] font-medium text-white/45">Prêt·e pour le terrain ?</p>
 				{/if}
 
 				<button
 					type="button"
 					onclick={handleSignOut}
-					class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full bg-white/5 px-3 py-2 text-[11.5px] font-bold tracking-[0.06em] text-white/55 uppercase transition-colors hover:bg-red-500/15 hover:text-red-300"
+					class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full bg-white/[0.05] px-3 py-2 text-[11px] font-bold tracking-[0.08em] text-white/55 uppercase transition-colors hover:bg-red-500/15 hover:text-red-300"
 				>
-					<LogOut class="size-3.5" strokeWidth={1.7} />
+					<LogOut class="size-3.5" strokeWidth={1.8} />
 					<span>Déconnexion</span>
 				</button>
 			</div>
 		{:else}
 			<a
 				href="/connexion"
-				class="flex items-center gap-2.5 rounded-lg bg-white/5 px-2.5 py-2 text-[13px] font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+				class="flex items-center gap-2.5 rounded-xl bg-white/[0.05] px-2.5 py-2 text-[13px] font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white"
 			>
-				<LogIn class="size-4" strokeWidth={1.7} />
+				<LogIn class="size-4" strokeWidth={1.75} />
 				<span>Connexion</span>
 			</a>
 		{/if}
