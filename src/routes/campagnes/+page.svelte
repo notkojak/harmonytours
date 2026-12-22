@@ -2,10 +2,23 @@
 	import { Flag, MapPin, LoaderCircle, Check, BellRing, X } from '@lucide/svelte';
 	import { useAction, useMutation, useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
+	import { env } from '$env/dynamic/public';
+	import type { Map as MapboxMap, GeoJSONSource } from 'mapbox-gl';
+	import type { Feature, Point, Polygon } from 'geojson';
 	import { authState } from '$lib/auth-state.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { Textarea } from '$lib/components/ui/textarea/index.js';
+	import {
+		appliquerEclairage3D,
+		configurerFondMiniature,
+		CARTE_3D_PITCH,
+		CARTE_3D_STYLE_URL,
+		encreLibellesLieux
+	} from '$lib/zones/colors.js';
+	import { getTheme } from '$lib/theme';
+
+	import 'mapbox-gl/dist/mapbox-gl.css';
 
 	type House = {
 		houseKey: string;
@@ -38,8 +51,17 @@
 	let savedMessage = $state('');
 	let selectedCampaignId = $state('');
 	let createOpen = $state(false);
+	let inventoryRequest = 0;
 
-	const zoneList = $derived((zones.data ?? []) as Array<any>);
+	// `zones.list` renvoie les documents Convex : l'identifiant métier de la zone
+	// est `externalId` (pas de champ `id`), comme dans la page Zones.
+	const zoneList = $derived(
+		((zones.data ?? []) as Array<any>).map((z) => ({
+			id: String(z.externalId ?? z._id),
+			name: z.name,
+			geometry: z.geometry
+		}))
+	);
 	const people = $derived((assignables.data ?? []) as Array<any>);
 	const campaigns = $derived((campagnes.data ?? []) as Array<any>);
 	const selectedZone = $derived(zoneList.find((z) => z.id === zoneId) ?? null);
@@ -48,6 +70,211 @@
 		authState.isAuthenticated && selectedCampaignId ? { campaignId: selectedCampaignId } : 'skip'
 	);
 	const selectedHouses = $derived((selectedHousesQuery.data ?? []) as House[]);
+
+	type HouseFeature = Feature<Point, { rung: boolean; label: string; houseKey: string }>;
+	type ZoneFeature = Feature<Polygon, { name: string }>;
+
+	const houseFeatures = $derived<HouseFeature[]>(
+		selectedHouses
+			.filter((h) => Number.isFinite(h.latitude) && Number.isFinite(h.longitude))
+			.map((h) => ({
+				type: 'Feature' as const,
+				properties: { rung: !!h.rung, label: h.label || h.houseKey, houseKey: h.houseKey },
+				geometry: { type: 'Point' as const, coordinates: [h.longitude, h.latitude] }
+			}))
+	);
+	const zoneFeature = $derived<ZoneFeature | null>(
+		selectedCampaign?.geometry?.type === 'Polygon'
+			? {
+					type: 'Feature',
+					properties: { name: String(selectedCampaign.name ?? '') },
+					geometry: selectedCampaign.geometry as Polygon
+				}
+			: null
+	);
+
+	// --- Carte Mapbox de conquête : fond 3D Standard comme le reste de l'app. ---
+	let container: HTMLDivElement | undefined = $state();
+	let map = $state<MapboxMap | null>(null);
+	let mapboxgl: any = null;
+	let noToken = $state(false);
+	let fittedCampaignId = '';
+
+	function updateMap() {
+		if (!map) return;
+		const zoneSource = map.getSource('campagne-zone') as GeoJSONSource | undefined;
+		zoneSource?.setData({
+			type: 'FeatureCollection',
+			features: zoneFeature ? [zoneFeature] : []
+		});
+		const housesSource = map.getSource('campagne-maisons') as GeoJSONSource | undefined;
+		housesSource?.setData({ type: 'FeatureCollection', features: houseFeatures });
+
+		if (selectedCampaignId && zoneFeature && fittedCampaignId !== selectedCampaignId && mapboxgl) {
+			fittedCampaignId = selectedCampaignId;
+			const bounds = new mapboxgl.LngLatBounds();
+			for (const ring of zoneFeature.geometry.coordinates) {
+				for (const point of ring) bounds.extend([Number(point[0]), Number(point[1])]);
+			}
+			try {
+				map.fitBounds(bounds, {
+					padding: 48,
+					duration: 0,
+					maxZoom: 15.5,
+					pitch: CARTE_3D_PITCH
+				});
+			} catch {
+				// Cadrage ignoré si la carte n'est pas encore prête.
+			}
+		}
+	}
+
+	$effect(() => {
+		const houses = houseFeatures;
+		const zone = zoneFeature;
+		const id = selectedCampaignId;
+		void houses;
+		void zone;
+		void id;
+		if (map) updateMap();
+	});
+
+	// Le conteneur n'existe qu'une fois une campagne sélectionnée : on monte donc
+	// Mapbox dans un `$effect` qui observe `container`, pas dans `onMount`.
+	$effect(() => {
+		const el = container;
+		if (!el) return;
+		let disposed = false;
+		let cleanup: (() => void) | null = null;
+
+		(async () => {
+			const token = env.PUBLIC_MAPBOX_TOKEN;
+			if (!token) {
+				noToken = true;
+				return;
+			}
+			const { default: mapboxglModule } = await import('mapbox-gl');
+			if (disposed || !el) return;
+			mapboxgl = mapboxglModule;
+			mapboxgl.accessToken = token;
+			const m = new mapboxglModule.Map({
+				container: el,
+				style: CARTE_3D_STYLE_URL,
+				center: [2.2137, 46.2276],
+				zoom: 5,
+				pitch: CARTE_3D_PITCH,
+				attributionControl: false
+			});
+			map = m;
+			fittedCampaignId = '';
+
+			function ensureLayers() {
+				if (disposed) return;
+				try {
+					if (!m.getSource('campagne-zone')) {
+						m.addSource('campagne-zone', {
+							type: 'geojson',
+							data: { type: 'FeatureCollection', features: [] }
+						});
+					}
+					if (!m.getLayer('campagne-zone-fill')) {
+						m.addLayer({
+							id: 'campagne-zone-fill',
+							type: 'fill',
+							source: 'campagne-zone',
+							paint: {
+								'fill-color': '#2563eb',
+								'fill-opacity': 0.1
+							}
+						});
+					}
+					if (!m.getLayer('campagne-zone-outline')) {
+						m.addLayer({
+							id: 'campagne-zone-outline',
+							type: 'line',
+							source: 'campagne-zone',
+							paint: {
+								'line-color': '#2563eb',
+								'line-width': 2,
+								'line-opacity': 0.9
+							}
+						});
+					}
+					if (!m.getSource('campagne-maisons')) {
+						m.addSource('campagne-maisons', {
+							type: 'geojson',
+							data: { type: 'FeatureCollection', features: [] }
+						});
+					}
+					if (!m.getLayer('campagne-maisons-points')) {
+						m.addLayer({
+							id: 'campagne-maisons-points',
+							type: 'circle',
+							source: 'campagne-maisons',
+							paint: {
+								'circle-color': ['case', ['get', 'rung'], '#2563eb', '#e2e8f0'],
+								'circle-radius': ['case', ['get', 'rung'], 5.5, 4],
+								'circle-stroke-color': ['case', ['get', 'rung'], '#ffffff', '#64748b'],
+								'circle-stroke-width': ['case', ['get', 'rung'], 1.5, 0.8],
+								'circle-opacity': ['case', ['get', 'rung'], 1, 0.85]
+							}
+						});
+					}
+					// Light-v11 écrit les villes en gris : en thème clair on les repasse
+					// à l'encre, à chaque chargement de style.
+					if (getTheme() === 'light') encreLibellesLieux(m);
+				} catch (err) {
+					console.error('campagne map layers setup failed', err);
+				}
+				updateMap();
+			}
+
+			m.on('load', () => {
+				configurerFondMiniature(m);
+				appliquerEclairage3D(m);
+				m.easeTo({ pitch: CARTE_3D_PITCH, duration: 0 });
+				ensureLayers();
+			});
+
+			// Éclairage jour / nuit synchronisé avec le thème, sans recharger le style
+			// pour ne pas perdre les calques de la campagne.
+			let currentLight = getTheme() === 'light';
+			const themeObserver = new MutationObserver(() => {
+				const light = getTheme() === 'light';
+				if (light === currentLight) return;
+				currentLight = light;
+				appliquerEclairage3D(m);
+			});
+			themeObserver.observe(document.documentElement, {
+				attributes: true,
+				attributeFilter: ['class']
+			});
+
+			const ro = new ResizeObserver(() => m.resize());
+			ro.observe(el);
+			cleanup = () => {
+				try {
+					themeObserver.disconnect();
+				} catch {
+					// ignoré
+				}
+				try {
+					ro.disconnect();
+				} catch {
+					// ignoré
+				}
+				m.remove();
+			};
+		})();
+
+		return () => {
+			disposed = true;
+			cleanup?.();
+			map = null;
+			mapboxgl = null;
+			fittedCampaignId = '';
+		};
+	});
 
 	function personName(id: string): string {
 		return people.find((p) => String(p._id) === String(id))?.name ?? 'Commercial';
@@ -64,12 +291,16 @@
 	}
 
 	async function choisirZone(id: string) {
+		const request = ++inventoryRequest;
 		zoneId = id;
 		houses = [];
 		inventoryError = '';
 		savedMessage = '';
 		const z = zoneList.find((item) => item.id === id);
-		if (!z) return;
+		if (!z) {
+			inventoryLoading = false;
+			return;
+		}
 		if (!name.trim() || name.startsWith('Campagne ·')) name = `Campagne · ${z.name}`;
 		if (!assignedUserId && people.length) {
 			assignedUserId = String((people.find((p) => p.isMe) ?? people[0])._id);
@@ -77,13 +308,15 @@
 		inventoryLoading = true;
 		try {
 			const result = (await inventaire({ geometry: z.geometry })) as { houses: House[] };
+			if (request !== inventoryRequest) return;
 			houses = result.houses ?? [];
 		} catch (e) {
+			if (request !== inventoryRequest) return;
 			inventoryError =
 				e instanceof Error ? e.message : "Impossible de calculer l'inventaire de la zone.";
 			houses = [];
 		} finally {
-			inventoryLoading = false;
+			if (request === inventoryRequest) inventoryLoading = false;
 		}
 	}
 
@@ -141,49 +374,6 @@
 			saving = false;
 		}
 	}
-
-	function ringPoints(campaign: any): string {
-		const ring = campaign?.geometry?.coordinates?.[0];
-		if (!Array.isArray(ring)) return '';
-		const pts = mapProjection(
-			campaign,
-			ring.map((p: number[]) => ({ lon: p[0], lat: p[1] }))
-		);
-		return pts.map((p) => `${p.x},${p.y}`).join(' ');
-	}
-
-	function mapProjection(campaign: any, custom?: Array<{ lon: number; lat: number }>) {
-		const ring = campaign?.geometry?.coordinates?.[0] ?? [];
-		const all = (custom ??
-			ring.map((p: number[]) => ({ lon: Number(p[0]), lat: Number(p[1]) }))) as Array<{
-			lon: number;
-			lat: number;
-		}>;
-		if (!all.length) return [];
-		const minLon = Math.min(...all.map((p) => p.lon));
-		const maxLon = Math.max(...all.map((p) => p.lon));
-		const minLat = Math.min(...all.map((p) => p.lat));
-		const maxLat = Math.max(...all.map((p) => p.lat));
-		const w = maxLon - minLon || 0.001;
-		const h = maxLat - minLat || 0.001;
-		return all.map((p) => ({
-			x: 4 + ((p.lon - minLon) / w) * 92,
-			y: 4 + ((maxLat - p.lat) / h) * 92
-		}));
-	}
-
-	const housePoints = $derived(
-		selectedCampaign
-			? selectedHouses.map((h, i) => ({
-					...h,
-					...(mapProjection(selectedCampaign, [{ lon: h.longitude, lat: h.latitude }])[0] ?? {
-						x: 50,
-						y: 50
-					})
-				}))
-			: []
-	);
-	const selectedRing = $derived(selectedCampaign ? ringPoints(selectedCampaign) : '');
 </script>
 
 <svelte:head><title>Campagnes · Hunter</title></svelte:head>
@@ -347,33 +537,33 @@
 					{selectedCampaign.percent} %
 				</span>
 			</div>
-			<div class="mt-3 overflow-hidden rounded-2xl border border-line bg-card2">
-				<svg
-					viewBox="0 0 100 100"
-					class="h-[280px] w-full"
-					role="img"
-					aria-label="Carte des maisons sonnées"
-				>
-					{#if selectedRing}
-						<polygon
-							points={selectedRing}
-							fill="var(--brand)"
-							fill-opacity="0.08"
-							stroke="var(--brand)"
-							stroke-width="1.1"
-						/>
-					{/if}
-					{#each housePoints as house}
-						<circle
-							cx={house.x}
-							cy={house.y}
-							r={house.rung ? 1.45 : 1.15}
-							fill={house.rung ? 'var(--brand)' : '#b7bdc6'}
-							stroke={house.rung ? '#ffffff' : 'none'}
-							stroke-width="0.35"
-						/>
-					{/each}
-				</svg>
+			<div
+				class="relative mt-3 h-[320px] overflow-hidden rounded-2xl border border-line bg-card2"
+				role="img"
+				aria-label="Carte des maisons de la campagne"
+			>
+				{#if noToken}
+					<div class="absolute inset-0 z-10 grid place-items-center p-4 text-center">
+						<p class="text-[12px] leading-relaxed text-muted-foreground">
+							Token Mapbox manquant — ajoute
+							<code class="rounded bg-muted px-1 py-0.5 text-ink">PUBLIC_MAPBOX_TOKEN</code>
+							dans <code class="rounded bg-muted px-1 py-0.5 text-ink">.env</code>.
+						</p>
+					</div>
+				{/if}
+				<div class="absolute inset-0">
+					<div class="h-full w-full" bind:this={container}></div>
+				</div>
+			</div>
+			<div class="mt-2 flex flex-wrap items-center gap-4 text-[11.5px] text-muted-foreground">
+				<span class="flex items-center gap-1.5">
+					<span class="size-2.5 rounded-full bg-brand ring-1 ring-white/80"></span>
+					Maisons sonnées
+				</span>
+				<span class="flex items-center gap-1.5">
+					<span class="size-2.5 rounded-full bg-slate-200 ring-1 ring-slate-500/60"></span>
+					Maisons à sonner
+				</span>
 			</div>
 			<div class="mt-3 flex items-center justify-between text-[12.5px]">
 				<span class="font-semibold"
@@ -463,3 +653,10 @@
 		</div>
 	</section>
 </div>
+
+<style>
+	/* Le DOM de Mapbox n'est pas scopable par Svelte : on masque le logo via :global */
+	:global(.mapboxgl-ctrl-bottom-left .mapboxgl-ctrl-logo) {
+		display: none;
+	}
+</style>
