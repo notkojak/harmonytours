@@ -754,7 +754,12 @@ export const listBeastdoorChanges = query({
 			.query('campagnes')
 			.withIndex('by_assigned', (q: any) => q.eq('assignedUserId', userId))
 			.collect()) as any[];
-		const actives = campagnes.filter((c) => c.status !== 'archived');
+		// Seulement les campagnes en cours ET dont la zone existe encore.
+		const zonesActives = (await db.query('zones').collect()) as any[];
+		const zoneIdsActifs = new Set(zonesActives.map((z) => String(z.externalId ?? '')));
+		const actives = campagnes.filter(
+			(c) => c.status !== 'archived' && zoneIdsActifs.has(String(c.zoneExternalId ?? ''))
+		);
 		result.campagnes = actives.map((c) => ({
 			id: c.id,
 			name: c.name,

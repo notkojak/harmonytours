@@ -313,9 +313,13 @@ export const list = query({
 		const role = String((user as any).role ?? '').toLowerCase();
 		const manager = ROLES_GESTION.has(role) || (user as any).isAdmin;
 		const all = (await ctx.db.query('campagnes').collect()) as any[];
+		const zones = (await ctx.db.query('zones').collect()) as any[];
+		const activeZoneIds = new Set(zones.map((z) => String(z.externalId ?? '')));
 		const visible = all
 			.filter((c) => {
 				if (c.status === 'archived') return false;
+				// Une campagne n'est active que si sa zone existe encore.
+				if (!activeZoneIds.has(String(c.zoneExternalId ?? ''))) return false;
 				if (manager) {
 					const agencyId = (user as any).agencyId;
 					return !agencyId || !c.agencyId || String(c.agencyId) === String(agencyId);
