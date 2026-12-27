@@ -5,17 +5,15 @@
 
 	export const buttonVariants = tv({
 		// Bouton flat : pilule, libellé en 13px gras majuscules légèrement espacé.
-		base: "rounded-full border border-transparent bg-clip-padding text-[13px] font-bold tracking-[0.07em] uppercase active:not-aria-[haspopup]:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		base: "rounded-[14px] border border-transparent bg-clip-padding text-[13px] font-bold tracking-[0.07em] uppercase active:not-aria-[haspopup]:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground hover:bg-primary/85',
-				outline:
-					'border-line-strong text-foreground hover:border-brand hover:text-brand aria-expanded:border-brand aria-expanded:text-brand',
+				default: 'btn-subtle ui-btn',
+				outline: 'ui-btn-soft',
 				secondary:
 					'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
-				ghost:
-					'hover:bg-glass-2 hover:text-foreground aria-expanded:bg-glass-2 aria-expanded:text-foreground',
-				destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/20 ',
+				ghost: 'ui-btn-soft',
+				destructive: 'ui-btn-soft ui-btn-soft-danger',
 				link: 'normal-case tracking-normal font-semibold text-brand underline-offset-4 hover:underline'
 			},
 			size: {

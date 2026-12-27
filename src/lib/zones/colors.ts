@@ -34,6 +34,7 @@ export const OUTLINE_WIDTH = 2;
 
 export const STYLE_URL = 'mapbox://styles/mapbox/dark-v11';
 export const LIGHT_STYLE_URL = 'mapbox://styles/mapbox/light-v11';
+export const SATELLITE_STYLE_URL = 'mapbox://styles/mapbox/satellite-streets-v12';
 
 // Fond 3D Standard, le même que l'appli mobile : relief du terrain et
 // bâtiments en volume, vus d'une caméra inclinée.

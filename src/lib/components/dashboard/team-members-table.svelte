@@ -9,7 +9,8 @@
 	} from '$lib/components/ui/table/index.js';
 	import type { TeamMember } from '$lib/data/dashboard';
 	import type { StatsPeriodValue } from '$lib/stats-period.svelte';
-	import Avatar from '$lib/components/Avatar.svelte';
+	import QgRankBadge from '$lib/components/qg/QgRankBadge.svelte';
+	import { qgRankColor } from '$lib/qg-style';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api.js';
 	import { authState } from '$lib/auth-state.svelte';
@@ -17,7 +18,7 @@
 	let { members = [], period = 'mois' }: { members?: TeamMember[]; period?: StatsPeriodValue } =
 		$props();
 
-	// Photos des membres (nom complet → photo) pour les avatars du tableau.
+	// Photos des membres : affichées dans le médaillon du badge de rang.
 	const membresPhotos = useQuery(api.evenements.listMembres, () =>
 		authState.isAuthenticated ? {} : 'skip'
 	);
@@ -150,11 +151,14 @@
 	{#each [...ordered.commerciaux, ...ordered.autres] as member}
 		<div class="flex items-center justify-between gap-3 rounded-2xl bg-card2 px-3.5 py-2.5">
 			<span class="flex min-w-0 items-center gap-2">
-				<Avatar
-					photo={photoForMember(member.firstName, member.lastName)}
-					label={`${member.firstName[0]}${member.lastName[0]}`}
-					class="size-7 bg-muted text-[10px] font-bold text-muted-foreground"
-				/>
+				<span title={`${member.qgTitle ?? 'Débutant'} · ${member.qgXp ?? 0} XP`}>
+					<QgRankBadge
+						label={String(member.qgLevel ?? 1)}
+						color={qgRankColor(member.qgLevel ?? 1)}
+						photo={photoForMember(member.firstName, member.lastName)}
+						size={30}
+					/>
+				</span>
 				<span class="truncate text-[13px] font-medium text-foreground">
 					{member.firstName}
 					{member.lastName}
@@ -262,11 +266,14 @@
 				>
 					<TableCell class="px-2.5 py-1.5">
 						<div class="flex items-center gap-2">
-							<Avatar
-								photo={photoForMember(member.firstName, member.lastName)}
-								label={`${member.firstName[0]}${member.lastName[0]}`}
-								class="size-7 bg-muted text-[10px] font-bold text-muted-foreground"
-							/>
+							<span title={`${member.qgTitle ?? 'Débutant'} · ${member.qgXp ?? 0} XP`}>
+								<QgRankBadge
+									label={String(member.qgLevel ?? 1)}
+									color={qgRankColor(member.qgLevel ?? 1)}
+									photo={photoForMember(member.firstName, member.lastName)}
+									size={34}
+								/>
+							</span>
 							<span class="text-[14px] font-medium whitespace-nowrap text-foreground">
 								{member.firstName}
 								{member.lastName}
@@ -357,11 +364,14 @@
 					>
 						<TableCell class="px-2.5 py-1.5">
 							<div class="flex items-center gap-2">
-								<Avatar
-									photo={photoForMember(member.firstName, member.lastName)}
-									label={`${member.firstName[0]}${member.lastName[0]}`}
-									class="size-7 bg-muted text-[10px] font-bold text-muted-foreground"
-								/>
+								<span title={`${member.qgTitle ?? 'Débutant'} · ${member.qgXp ?? 0} XP`}>
+									<QgRankBadge
+										label={String(member.qgLevel ?? 1)}
+										color={qgRankColor(member.qgLevel ?? 1)}
+										photo={photoForMember(member.firstName, member.lastName)}
+										size={34}
+									/>
+								</span>
 								<span class="text-[14px] font-medium whitespace-nowrap text-foreground">
 									{member.firstName}
 									{member.lastName}

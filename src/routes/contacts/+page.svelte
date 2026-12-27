@@ -27,7 +27,7 @@
 		SelectItem,
 		SelectTrigger
 	} from '$lib/components/ui/select/index.js';
-	import { sourceClass } from '$lib/data/sources';
+	import { sourceClass, sourceLabel } from '$lib/data/sources';
 	import { canWriteCrm } from '$lib/data/roles';
 	import ContactDialog, { type ContactRow } from '$lib/components/ContactDialog.svelte';
 	import NewContactDialog from '$lib/components/NewContactDialog.svelte';
@@ -166,6 +166,20 @@
 		dialogOpen = true;
 	}
 
+	// Ouverture directe d'une fiche depuis une autre page (ex. lead transformé en RDV).
+	let contactOuvertDepuisUrl = $state<string | null>(null);
+	$effect(() => {
+		const id = page.url.searchParams.get('contact');
+		if (!id || !contacts.data || contactOuvertDepuisUrl === id) return;
+		const found = contacts.data.find((c) => c._id === id);
+		if (found) {
+			untrack(() => {
+				contactOuvertDepuisUrl = id;
+				openContact(found);
+			});
+		}
+	});
+
 	// Dernière relance consignée sur la fiche (recontacts les plus récents).
 	function derniereRelance(c: { recontacts?: { date: number }[] | null }): number | null {
 		const list = c.recontacts ?? [];
@@ -197,12 +211,14 @@
 </script>
 
 <div class="space-y-5">
-	<Card class="gap-0 rounded-[22px] border-0 bg-card py-0 shadow-none">
+	<Card class="gap-0 rounded-[22px] border border-line/70 bg-card py-0 shadow-none">
 		<CardHeader
-			class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-brand/[0.06] via-transparent to-transparent px-5 py-4"
+			class="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 bg-card px-5 py-4"
 		>
 			<div class="flex min-w-0 items-center gap-3">
-				<span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+				<span
+					class="grid size-9 shrink-0 place-items-center rounded-[10px] bg-card2 text-foreground"
+				>
 					<Contact class="size-4" strokeWidth={1.9} />
 				</span>
 				<div class="min-w-0">
@@ -223,7 +239,7 @@
 
 			<Button
 				size="sm"
-				class="h-9 gap-1.5 rounded-full px-4 text-[12px]"
+				class="h-9 gap-1.5 rounded-[14px] px-4 text-[12px]"
 				onclick={() => (newContactOpen = true)}
 			>
 				<UserPlus class="size-3.5" strokeWidth={1.9} />
@@ -239,36 +255,33 @@
 					onValueChange={(value) => (tab = value as 'actif' | 'encours' | 'traite')}
 					class="w-fit"
 				>
-					<TabsList class="h-10 flex-wrap rounded-full border-0 bg-card2 p-1">
-						<TabsTrigger
-							value="actif"
-							class="group h-8 rounded-full px-3.5 text-[12px] font-semibold"
-						>
+					<TabsList class="h-10 flex-wrap rounded-[12px] border border-line/70 bg-card2 p-1">
+						<TabsTrigger value="actif" class="group h-8 rounded-[8px] px-3.5 text-[12px] font-bold">
 							Programmé
 							<span
-								class="ml-1.5 rounded-full bg-glass-3 px-1.5 py-px text-[10px] font-bold text-muted-foreground tabular-nums group-data-[state=active]:bg-primary-foreground/15 group-data-[state=active]:text-primary-foreground"
+								class="ml-1.5 rounded-full bg-card px-1.5 py-px text-[10px] font-bold text-muted-foreground tabular-nums group-data-[state=active]:bg-white/20 group-data-[state=active]:text-white"
 							>
 								{counts.actif}
 							</span>
 						</TabsTrigger>
 						<TabsTrigger
 							value="encours"
-							class="group h-8 rounded-full px-3.5 text-[12px] font-semibold"
+							class="group h-8 rounded-[8px] px-3.5 text-[12px] font-bold"
 						>
 							À traiter
 							<span
-								class="ml-1.5 rounded-full bg-glass-3 px-1.5 py-px text-[10px] font-bold text-muted-foreground tabular-nums group-data-[state=active]:bg-primary-foreground/15 group-data-[state=active]:text-primary-foreground"
+								class="ml-1.5 rounded-full bg-card px-1.5 py-px text-[10px] font-bold text-muted-foreground tabular-nums group-data-[state=active]:bg-white/20 group-data-[state=active]:text-white"
 							>
 								{counts.encours}
 							</span>
 						</TabsTrigger>
 						<TabsTrigger
 							value="traite"
-							class="group h-8 rounded-full px-3.5 text-[12px] font-semibold"
+							class="group h-8 rounded-[8px] px-3.5 text-[12px] font-bold"
 						>
 							Traités
 							<span
-								class="ml-1.5 rounded-full bg-glass-3 px-1.5 py-px text-[10px] font-bold text-muted-foreground tabular-nums group-data-[state=active]:bg-primary-foreground/15 group-data-[state=active]:text-primary-foreground"
+								class="ml-1.5 rounded-full bg-card px-1.5 py-px text-[10px] font-bold text-muted-foreground tabular-nums group-data-[state=active]:bg-white/20 group-data-[state=active]:text-white"
 							>
 								{counts.traite}
 							</span>
@@ -287,7 +300,7 @@
 						type="search"
 						placeholder="Rechercher par nom…"
 						bind:value={search}
-						class="h-10 w-full rounded-full border-0 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
+						class="h-10 w-full rounded-[10px] border border-line/70 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
 					/>
 				</div>
 			</div>
@@ -323,7 +336,7 @@
 								{@const retard = joursDeRetard(contact)}
 								<TableRow
 									class={[
-										'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-xl [&>td:last-child]:rounded-r-xl',
+										'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px]',
 										// Retard : la ligne entière passe en rouge, date et compteur de jours
 										// compris.
 										retard
@@ -450,7 +463,7 @@
 													' '
 												)}
 											>
-												{contact.source}
+												{sourceLabel(contact.source)}
 											</span>
 										{:else}
 											<span class="text-[12.5px] text-muted-foreground">—</span>

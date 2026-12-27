@@ -3,15 +3,14 @@ export const navSections = [
 		label: 'Accueil',
 		items: [
 			{ label: 'Tableau de bord', icon: 'dashboard', href: '/' },
-			{ label: 'QG du chasseur', icon: 'trophy', href: '/rpg' },
+			{ label: 'QG du chasseur', icon: 'trophy', href: '/qg' },
 			{ label: 'Agenda', icon: 'calendar', href: '/agenda' }
 		]
 	},
 	{
 		label: 'Prospection',
 		items: [
-			{ label: 'Campagnes', icon: 'flag', href: '/campagnes' },
-			{ label: 'Zones', icon: 'map', href: '/zones' },
+			{ label: 'Territoire', icon: 'map', href: '/zones' },
 			{ label: 'Bilan', icon: 'chart', href: '/bilan' }
 		]
 	},
@@ -20,6 +19,7 @@ export const navSections = [
 		items: [
 			{ label: 'Clients', icon: 'users', href: '/clients' },
 			{ label: 'Ventes', icon: 'receipt', href: '/ventes' },
+			{ label: 'Leads', icon: 'lead', href: '/leads' },
 			{ label: 'Contacts', icon: 'contact', href: '/contacts' }
 		]
 	},
@@ -96,6 +96,9 @@ export type TeamMember = {
 	caErreur: number;
 	caAnnulations: number;
 	caTotal: number;
+	qgLevel?: number;
+	qgTitle?: string;
+	qgXp?: number;
 };
 
 export type DayEvent = {

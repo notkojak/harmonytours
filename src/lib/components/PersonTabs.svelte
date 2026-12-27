@@ -30,15 +30,17 @@
 </script>
 
 {#if show}
-	<div class="flex max-w-full flex-wrap items-center gap-1 rounded-full bg-card2 p-1">
+	<div
+		class="flex max-w-full flex-wrap items-center gap-1 rounded-[12px] border border-line/70 bg-card2 p-1"
+	>
 		<button
 			type="button"
 			onclick={() => (value = undefined)}
 			class={[
-				'flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[12px] font-medium transition-all duration-150',
+				'qg-tab-btn flex h-8 items-center justify-center gap-1 px-3 text-[12px] font-bold transition-all duration-150',
 				value === undefined
-					? 'bg-primary text-primary-foreground shadow-xs'
-					: 'text-muted-foreground hover:bg-card hover:text-ink'
+					? 'qg-tab-active'
+					: 'text-muted-foreground hover:bg-card hover:text-foreground'
 			].join(' ')}
 		>
 			Tout
@@ -48,10 +50,10 @@
 				type="button"
 				onclick={() => (value = p._id)}
 				class={[
-					'flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-all duration-150',
+					'qg-tab-btn flex h-8 items-center justify-center gap-1.5 px-3 text-[12px] font-bold whitespace-nowrap transition-all duration-150',
 					value === p._id
-						? 'bg-primary text-primary-foreground shadow-xs'
-						: 'text-muted-foreground hover:bg-card hover:text-ink'
+						? 'qg-tab-active'
+						: 'text-muted-foreground hover:bg-card hover:text-foreground'
 				].join(' ')}
 			>
 				<Avatar

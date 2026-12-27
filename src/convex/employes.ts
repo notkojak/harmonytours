@@ -15,6 +15,7 @@ import {
 	isZoneManager
 } from './permissions';
 import type { Doc, Id } from './_generated/dataModel';
+import { niveauPourXp } from './qg';
 
 const ROLES = [
 	'administrateur',
@@ -621,8 +622,7 @@ export const listTeamMembers = query({
 					// La vente du contact porte le binôme ; on préfère une vente valide,
 					// mais une vente annulée compte quand même (elle a été conclue).
 					const ventesContact = ventesByContact.get(c._id) ?? [];
-					const sale =
-						ventesContact.find((v) => v.statut !== 'annulée') ?? ventesContact[0];
+					const sale = ventesContact.find((v) => v.statut !== 'annulée') ?? ventesContact[0];
 					const { ids, share } = binome(sale, c);
 					for (const id of ids) {
 						get(id).rdvTraites += share;
@@ -717,6 +717,17 @@ export const listTeamMembers = query({
 		const objectifByUser = new Map<string, { ca: number; rdv: number }>();
 		for (const o of objectifs) objectifByUser.set(o.userId, { ca: o.ca, rdv: o.rdv });
 
+		// Niveaux QG des membres : le tableau affiche leur badge de rang à la
+		// place de la photo.
+		const qgComptes = await ctx.db.query('qgComptes').collect();
+		const qgByUser = new Map<string, { xpTotal: number; niveauValide: number }>();
+		for (const c of qgComptes) {
+			qgByUser.set(String(c.userId), {
+				xpTotal: Number(c.xpTotal ?? 0),
+				niveauValide: Number(c.niveauValide ?? 0)
+			});
+		}
+
 		// Superviseurs de zone (animateur de zone, directeur de zone) : absents du
 		// tableau par défaut — ils n'apparaissent que s'ils ont compté quelque
 		// chose sur la période : CA, vente en attente, RDV ou RDV traité (un
@@ -736,6 +747,8 @@ export const listTeamMembers = query({
 			.map((u) => {
 				const s = stats.get(u._id) ?? empty();
 				const obj = objectifByUser.get(u._id);
+				const qg = qgByUser.get(String(u._id));
+				const niveauQg = niveauPourXp(qg?.xpTotal ?? 0, qg?.niveauValide ?? 0);
 				return {
 					_id: u._id,
 					firstName: u.firstName ?? '',
@@ -754,7 +767,10 @@ export const listTeamMembers = query({
 					caAttente: s.caAttente,
 					caErreur: s.caErreur,
 					caAnnulations: s.caAnnulations,
-					caTotal: s.caTotal
+					caTotal: s.caTotal,
+					qgLevel: niveauQg.level,
+					qgTitle: niveauQg.title,
+					qgXp: niveauQg.xpTotal
 				};
 			});
 	}

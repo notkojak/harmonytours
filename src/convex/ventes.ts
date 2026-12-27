@@ -10,6 +10,7 @@ import { paginationOptsValidator } from 'convex/server';
 import { canManageEmployes, canWriteCrm, getCurrentUser } from './permissions';
 import { canViewAllCrm, isUserInScope, visibleAgencyIds } from './access';
 import type { Doc, Id } from './_generated/dataModel';
+import { attribuerQgVenteBinome } from './qg';
 
 const produitValidator = v.object({
 	produit: v.string(),
@@ -116,7 +117,9 @@ async function binomePourVente(
 				throw new Error('Les vendeurs doivent appartenir à l’agence du contact.');
 			}
 		}
-		const ids = choisis.includes(vendeurId) ? [vendeurId, ...choisis.filter((id) => id !== vendeurId)] : [vendeurId, ...choisis];
+		const ids = choisis.includes(vendeurId)
+			? [vendeurId, ...choisis.filter((id) => id !== vendeurId)]
+			: [vendeurId, ...choisis];
 		return [...new Set(ids)].slice(0, 2);
 	}
 
@@ -193,12 +196,15 @@ export async function insererVente(ctx: MutationCtx, args: NouvelleVente): Promi
 		throw new Error('Date de vente invalide.');
 	}
 
-	const totalHT = roundCents(args.totalHT ?? args.produits.reduce((sum, p) => sum + p.montantHT, 0));
+	const totalHT = roundCents(
+		args.totalHT ?? args.produits.reduce((sum, p) => sum + p.montantHT, 0)
+	);
 	const totalTTC = roundCents(
 		args.totalTTC ??
 			totalHT + args.produits.reduce((sum, p) => sum + (p.montantHT * (p.tva ?? 0)) / 100, 0)
 	);
-	if (!Number.isFinite(totalHT) || totalHT <= 0) throw new Error('Le total HT doit être supérieur à zéro.');
+	if (!Number.isFinite(totalHT) || totalHT <= 0)
+		throw new Error('Le total HT doit être supérieur à zéro.');
 	if (!Number.isFinite(totalTTC) || totalTTC < totalHT) {
 		throw new Error('Le total TTC doit être supérieur ou égal au total HT.');
 	}
@@ -236,6 +242,31 @@ export async function insererVente(ctx: MutationCtx, args: NouvelleVente): Promi
 		await ctx.db.patch(contact._id, {
 			followUp: { ...contact.followUp, status: 'vendu' }
 		});
+	}
+	// QG : le binôme (vendeur + partenaire) gagne l'XP du déballe et de la vente.
+	if ((args.statut ?? 'valide') === 'valide') {
+		try {
+			const membres = [...new Set([args.vendeurId, ...binomeIds])];
+			const agence = args.agencyId ?? contact.agencyId;
+			await attribuerQgVenteBinome(ctx, {
+				venteId: String(venteId),
+				contactId: String(contact._id),
+				userIds: membres,
+				agencyId: agence,
+				kind: 'deballe',
+				totalHT
+			});
+			await attribuerQgVenteBinome(ctx, {
+				venteId: String(venteId),
+				contactId: String(contact._id),
+				userIds: membres,
+				agencyId: agence,
+				kind: 'vente',
+				totalHT
+			});
+		} catch {
+			// le gain QG ne doit pas bloquer l'enregistrement de la vente
+		}
 	}
 	return venteId;
 }
@@ -393,6 +424,42 @@ export const updateStatut = mutation({
 			statutChangedAt: Date.now(),
 			...(args.statut === 'erreur' ? {} : { erreur: undefined })
 		});
+		// QG : le binôme partage l'XP de la vente et de son annulation.
+		const membres = binomeIdsOf(vente, contact ?? undefined);
+		const cibles = membres.length ? membres : [vente.vendeurId];
+		const agence = vente.agencyId ?? contact?.agencyId;
+		try {
+			if (args.statut === 'valide' && vente.statut !== 'valide') {
+				await attribuerQgVenteBinome(ctx, {
+					venteId: String(vente._id),
+					contactId: String(vente.contactId),
+					userIds: cibles,
+					agencyId: agence,
+					kind: 'deballe',
+					totalHT: vente.totalHT
+				});
+				await attribuerQgVenteBinome(ctx, {
+					venteId: String(vente._id),
+					contactId: String(vente.contactId),
+					userIds: cibles,
+					agencyId: agence,
+					kind: 'vente',
+					totalHT: vente.totalHT
+				});
+			} else if (args.statut === 'annulée' && vente.statut === 'valide') {
+				// Une vente annulée pénalise les deux membres du binôme.
+				await attribuerQgVenteBinome(ctx, {
+					venteId: String(vente._id),
+					contactId: String(vente.contactId),
+					userIds: cibles,
+					agencyId: agence,
+					kind: 'annulation',
+					totalHT: vente.totalHT
+				});
+			}
+		} catch {
+			// ne pas bloquer le changement de statut de la vente
+		}
 	}
 });
 

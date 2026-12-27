@@ -120,7 +120,13 @@
 	const commercialOf = (vente: { vendeurDisplay?: string; vendeurName: string }) =>
 		prenoms(commercialFull(vente));
 	const produitsOf = (vente: { produits: { produit: string }[] }) =>
-		[...new Set(vente.produits.map((p) => (p.produit.toLocaleLowerCase('fr-FR').includes('photovoltaïque') ? 'PV' : p.produit)))].join(', ');
+		[
+			...new Set(
+				vente.produits.map((p) =>
+					p.produit.toLocaleLowerCase('fr-FR').includes('photovoltaïque') ? 'PV' : p.produit
+				)
+			)
+		].join(', ');
 
 	// Pas horizontal serré et puces compactes : le tableau (9 colonnes) tient
 	// dans la carte sans défilement latéral.
@@ -219,12 +225,14 @@
 </script>
 
 <div class="space-y-5">
-	<Card class="gap-0 rounded-[22px] border-0 bg-card py-0 shadow-none">
+	<Card class="gap-0 rounded-[22px] border border-line/70 bg-card py-0 shadow-none">
 		<CardHeader
-			class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-brand/[0.06] via-transparent to-transparent px-5 py-4"
+			class="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 bg-card px-5 py-4"
 		>
 			<div class="flex min-w-0 items-center gap-3">
-				<span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+				<span
+					class="grid size-9 shrink-0 place-items-center rounded-[10px] bg-card2 text-foreground"
+				>
 					<Receipt class="size-4" strokeWidth={1.9} />
 				</span>
 				<div class="min-w-0">
@@ -237,15 +245,13 @@
 							{ventesFiltrees.length}
 						</Badge>
 					</CardTitle>
-					<p class="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-						Suivi des contrats, financements, métrages et poses
-					</p>
+					<p class="mt-0.5 truncate text-[11.5px] text-muted-foreground">Suivi des contrats</p>
 				</div>
 			</div>
 			<div class="flex items-center gap-2">
 				{#if ventesFiltrees.length > 0}
 					<div
-						class="hidden h-9 items-center gap-2 rounded-full bg-card2 px-3.5 text-[12px] tabular-nums sm:flex"
+						class="hidden h-9 items-center gap-2 rounded-[10px] border border-line/70 bg-card2 px-3.5 text-[12px] tabular-nums sm:flex"
 					>
 						<span class="text-[10.5px] font-bold tracking-wider text-muted-foreground uppercase">
 							Total TTC
@@ -261,15 +267,17 @@
 
 		<CardContent class="px-5 pt-4 pb-5">
 			<div class="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
-				<div class="inline-flex flex-wrap items-center gap-1 rounded-full bg-card2 p-1">
+				<div
+					class="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-line/70 bg-card2 p-1"
+				>
 					{#each filtres as f (f.key)}
 						<button
 							type="button"
 							onclick={() => (filtre = f.key)}
 							class={[
-								'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all',
+								'qg-tab-btn inline-flex h-8 items-center gap-1.5 px-3.5 text-[12px] font-bold transition-all',
 								filtre === f.key
-									? 'bg-primary text-primary-foreground shadow-xs'
+									? 'qg-tab-active'
 									: 'text-muted-foreground hover:bg-card hover:text-foreground'
 							].join(' ')}
 						>
@@ -277,9 +285,7 @@
 							<span
 								class={[
 									'rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums',
-									filtre === f.key
-										? 'bg-primary-foreground/15 text-primary-foreground'
-										: 'bg-glass-3 text-muted-foreground'
+									filtre === f.key ? 'bg-white/20 text-white' : 'bg-card text-muted-foreground'
 								].join(' ')}
 							>
 								{f.count}
@@ -288,16 +294,18 @@
 					{/each}
 				</div>
 
-				<div class="relative inline-grid h-10 grid-cols-3 gap-1 rounded-full bg-card2 p-1">
+				<div
+					class="relative inline-grid h-10 grid-cols-3 gap-1 rounded-[12px] border border-line/70 bg-card2 p-1"
+				>
 					{#each OPTIONS_ANNULATION as o (o.key)}
 						<button
 							type="button"
 							onclick={() => (annulation = o.key)}
 							aria-pressed={annulation === o.key}
 							class={[
-								'flex h-8 items-center justify-center rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-all',
+								'qg-tab-btn flex h-8 items-center justify-center px-3 text-[12px] font-bold whitespace-nowrap transition-all',
 								annulation === o.key
-									? 'bg-primary text-primary-foreground shadow-xs'
+									? 'qg-tab-active'
 									: 'text-muted-foreground hover:bg-card hover:text-foreground'
 							].join(' ')}
 						>
@@ -318,7 +326,7 @@
 						type="search"
 						placeholder="Rechercher un client, un commercial…"
 						bind:value={search}
-						class="h-10 w-full rounded-full border-0 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
+						class="h-10 w-full rounded-[10px] border border-line/70 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
 					/>
 				</div>
 			</div>
@@ -368,7 +376,7 @@
 									{@const suivi = suiviDeVente(vente)}
 									<TableRow
 										class={[
-											'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-xl [&>td:last-child]:rounded-r-xl',
+											'cursor-pointer border-0 transition-colors [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px]',
 											vente.statut === 'annulée'
 												? '[&:hover>td]:bg-red-500/16 [&>td]:bg-red-500/10'
 												: vente.statut === 'erreur'
@@ -420,9 +428,9 @@
 										>
 											{dateVente(vente.date)}
 										</TableCell>
-						<TableCell class={[CELL, 'min-w-[9rem] whitespace-normal'].join(' ')}>
+										<TableCell class={[CELL, 'min-w-[9rem] whitespace-normal'].join(' ')}>
 											<span
-								class="block whitespace-normal break-words text-[12px] leading-snug text-muted-foreground"
+												class="block text-[12px] leading-snug break-words whitespace-normal text-muted-foreground"
 												title={commercialFull(vente)}
 											>
 												{commercialOf(vente)}

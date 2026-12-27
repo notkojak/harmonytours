@@ -3,6 +3,7 @@ import type { Id } from './_generated/dataModel';
 import { v } from 'convex/values';
 import { getCurrentUser, isAnimateurZone } from './permissions';
 import { canViewAllCrm, isUserInScope } from './access';
+import { attribuerXpPourEtapeProgression } from './qg';
 
 // Arbres de progression (gamification). Chaque arbre est un parcours avec ses
 // propres étapes, du bas (premier élément) vers le haut. Le parcours
@@ -237,5 +238,18 @@ export const toggle = mutation({
 				updatedAt: Date.now()
 			});
 		}
+		// Chaque étape validée rapporte 20 XP au QG du chasseur ; la retirer
+		// annule cette XP. Les crédits boutique ne sont pas concernés.
+		const cible: any = await ctx.db.get(args.userId);
+		const etape = tree.steps.find((s) => s.key === args.step);
+		await attribuerXpPourEtapeProgression(ctx, {
+			userId: args.userId,
+			agencyId: cible?.agencyId,
+			tree: args.tree,
+			treeLabel: tree.label,
+			step: args.step,
+			stepLabel: etape?.label ?? args.step,
+			valide: validated.has(args.step)
+		});
 	}
 });

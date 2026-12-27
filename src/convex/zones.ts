@@ -155,6 +155,16 @@ export const remove = mutation({
 		if (!existing.agencyId || !(await canManageZoneInScope(ctx, user, existing.agencyId))) {
 			throw new Error('Non autorisé pour cette équipe.');
 		}
+		// Une zone liée à une campagne ne peut pas être supprimée seule : cela
+		// ferait disparaître la campagne et son avancement de l'interface.
+		const campagnes = (await ctx.db.query('campagnes').collect()) as any[];
+		const campagneLiee = campagnes.find(
+			(c: any) =>
+				String(c.zoneExternalId) === String(existing.externalId) && c.status !== 'archived'
+		);
+		if (campagneLiee) {
+			throw new Error('Cette zone a une campagne : supprime d’abord la campagne.');
+		}
 		await ctx.db.delete(existing._id);
 	}
 });

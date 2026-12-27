@@ -45,7 +45,7 @@
 		suiviTileClass,
 		suiviTileIconClass
 	} from '$lib/data/contact-ui';
-	import { contactSources, type ContactSource } from '$lib/data/sources';
+	import { contactSources, sourceLabel, type ContactSource } from '$lib/data/sources';
 	import { formatPhone, onPhoneInput } from '$lib/data/phone';
 	import { initialQualification, qualifAnswered, toQualifDoc } from '$lib/data/qualification';
 	import AddressInput from './AddressInput.svelte';
@@ -82,9 +82,7 @@
 	// Doublons probables : même téléphone dans l'agence (mise en garde, pas blocage —
 	// un couple peut partager une ligne).
 	const doublons = useQuery(api.contacts.findDoublons, () =>
-		phone.replace(/\D/g, '').length >= 8 || name.trim().length >= 3
-			? { phone, name }
-			: 'skip'
+		phone.replace(/\D/g, '').length >= 8 || name.trim().length >= 3 ? { phone, name } : 'skip'
 	);
 	let followUpType = $state<'rappel' | 'rdv'>('rdv');
 	let followUpTime = $state('10:00');
@@ -286,12 +284,12 @@
 							<Select type="single" bind:value={source}>
 								<SelectTrigger id="contactSource" class={CONTACT_FIELD_CLASS}>
 									<span data-slot="select-value" class={source ? '' : 'text-ink-mute'}>
-										{source ? source : 'Choisir une source'}
+										{source ? sourceLabel(source) : 'Choisir une source'}
 									</span>
 								</SelectTrigger>
 								<SelectContent>
 									{#each contactSources as item}
-										<SelectItem value={item}>{item}</SelectItem>
+										<SelectItem value={item}>{sourceLabel(item)}</SelectItem>
 									{/each}
 								</SelectContent>
 							</Select>

@@ -502,20 +502,25 @@
 	// Une couleur par canal, bien tranchée : GMS en violet, porte-à-porte en ambre.
 	const canal = {
 		GMS: {
-			carte: 'border border-violet-500/20 bg-violet-500/5',
+			carte: 'border border-violet-500/20 bg-violet-500/[0.04]',
 			chip: 'bg-violet-600 text-white'
 		},
 		'Porte-à-porte': {
-			carte: 'border border-amber-500/20 bg-amber-500/5',
+			carte: 'border border-amber-500/20 bg-amber-500/[0.04]',
 			chip: 'bg-amber-600 text-white'
 		}
 	};
+	let etapeVue = $state('A');
+	function allerEtape(code: string) {
+		etapeVue = code;
+		document
+			.getElementById(`etape-${code}`)
+			?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
 </script>
 
 <div class="mx-auto max-w-6xl">
-	<Card
-		class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]"
-	>
+	<Card class="gap-0 rounded-[22px] border border-line/70 bg-card py-0 shadow-none">
 		<CardHeader class="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
@@ -530,25 +535,25 @@
 
 		<CardContent class="px-5 pt-4 pb-5">
 			<!-- Les références de qualification et la trame terrain. -->
-			<div class="flex flex-wrap gap-1.5">
+			<div
+				class="flex max-w-full flex-wrap items-center gap-1 rounded-[12px] border border-line/70 bg-card2 p-1"
+			>
 				{#each tabs as t (t.key)}
 					<button
 						type="button"
 						onclick={() => (tab = t.key)}
 						class={[
-							'flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] transition-colors',
+							'qg-tab-btn flex items-center gap-2 px-3.5 py-2 text-[12px] transition-colors',
 							tab === t.key
-								? 'bg-primary font-semibold text-primary-foreground shadow-sm'
-								: 'bg-card2 font-medium text-muted-foreground hover:bg-glass-3 hover:text-foreground'
+								? 'qg-tab-active'
+								: 'text-muted-foreground hover:bg-card hover:text-foreground'
 						].join(' ')}
 					>
 						{t.label}
 						<span
 							class={[
 								'rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums',
-								tab === t.key
-									? 'bg-white/20 text-primary-foreground'
-									: 'bg-card text-muted-foreground'
+								tab === t.key ? 'bg-white/20 text-white' : 'bg-card text-muted-foreground'
 							].join(' ')}
 						>
 							{t.count}
@@ -559,7 +564,7 @@
 
 			{#if tab === 'trame'}
 				<div
-					class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card2 p-3"
+					class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-line/70 bg-card2/60 p-3.5"
 				>
 					<div>
 						<p class="text-[12px] font-semibold text-foreground">Mode de prospection</p>
@@ -568,7 +573,7 @@
 						</p>
 					</div>
 					<div
-						class="inline-flex rounded-xl bg-card p-1"
+						class="inline-flex items-center gap-1 rounded-[10px] border border-line/70 bg-card p-1"
 						role="group"
 						aria-label="Mode de prospection"
 					>
@@ -578,11 +583,11 @@
 								aria-pressed={modeTrame === mode}
 								onclick={() => (modeTrame = mode as ModeTrame)}
 								class={[
-									'rounded-lg px-3 py-2 text-[11.5px] font-semibold transition-colors',
+									'qg-tab-btn px-3 py-1.5 text-[11.5px] font-bold transition-colors',
 									modeTrame === mode
 										? mode === 'GMS'
-											? 'bg-violet-600 text-white shadow-sm'
-											: 'bg-amber-600 text-white shadow-sm'
+											? 'books-mode-gms'
+											: 'books-mode-pap'
 										: 'text-muted-foreground hover:bg-card2 hover:text-foreground'
 								].join(' ')}
 							>
@@ -591,24 +596,63 @@
 						{/each}
 					</div>
 				</div>
-				<p class="mt-3 rounded-xl bg-brand/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-brand">
+				<p
+					class="mt-3 rounded-[12px] border border-line/70 bg-card2/60 px-3.5 py-2.5 text-[12px] leading-relaxed text-muted-foreground"
+				>
 					A / B / C = formulations au choix. {modeTrame === 'GMS'
 						? 'GMS = galerie marchande.'
 						: 'Porte-à-porte = au domicile.'} Les blancs marquent une pause.
 				</p>
 
-				<div class="mt-4 space-y-4">
+				<div class="mt-4 overflow-x-auto pb-1">
+					<ol class="flex min-w-max items-center gap-1.5" aria-label="Étapes de la trame">
+						{#each etapesDuMode as step, index (step.code)}
+							<li class="flex items-center gap-1.5">
+								<button
+									type="button"
+									onclick={() => allerEtape(step.code)}
+									class={[
+										'flex items-center gap-2 rounded-[10px] border px-2.5 py-1.5 text-[11px] font-bold transition-colors',
+										etapeVue === step.code
+											? 'books-step-active'
+											: 'border-line/70 bg-card2/60 text-muted-foreground hover:bg-card hover:text-foreground'
+									].join(' ')}
+									title={step.name}
+								>
+									<span
+										class={[
+											'grid size-5 place-items-center rounded-[7px] text-[9.5px] font-extrabold',
+											etapeVue === step.code ? 'bg-[#2563eb] text-white' : 'bg-card text-foreground'
+										].join(' ')}>{step.code}</span
+									>
+									<span class="max-w-[9rem] truncate">{step.name}</span>
+								</button>
+								{#if index < etapesDuMode.length - 1}
+									<span class="h-px w-4 bg-line-strong/70" aria-hidden="true"></span>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				</div>
+
+				<div class="mt-4 space-y-3.5">
 					{#each etapesDuMode as step (step.code)}
-						<section class="rounded-2xl bg-card2 p-4 sm:p-5">
+						<section
+							id={`etape-${step.code}`}
+							class={[
+								'scroll-mt-24 rounded-[18px] border bg-card p-4 transition-colors sm:p-5',
+								etapeVue === step.code ? 'border-foreground/25' : 'border-line/70'
+							].join(' ')}
+						>
 							<header class="flex items-start gap-3">
 								<span
-									class="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand/10 text-[14px] font-bold text-brand tabular-nums"
+									class="grid size-10 shrink-0 place-items-center rounded-[12px] border border-line/70 bg-card2 text-[13px] font-extrabold text-foreground tabular-nums"
 								>
 									{step.code}
 								</span>
 								<div class="min-w-0">
 									<h2
-										class="text-[15px] leading-tight font-semibold tracking-[-0.01em] text-foreground"
+										class="text-[15.5px] leading-tight font-bold tracking-[-0.01em] text-foreground"
 									>
 										{step.name}
 									</h2>
@@ -645,7 +689,7 @@
 											</ul>
 										</div>
 									{:else if block.kind === 'lines'}
-										<div class="space-y-2 rounded-xl bg-card p-3.5">
+										<div class="space-y-2 rounded-[13px] border border-line/60 bg-card2/50 p-3.5">
 											{#each block.lines as line}
 												<div class="flex items-start gap-2.5">
 													<span
@@ -676,13 +720,13 @@
 											{/each}
 										</div>
 									{:else if block.kind === 'pairs'}
-										<div class="rounded-xl bg-card p-3.5">
+										<div class="rounded-[13px] border border-line/60 bg-card2/50 p-3.5">
 											{#if block.title}
 												<p class="text-[12.5px] font-semibold text-foreground">{block.title}</p>
 											{/if}
 											<div class="mt-2 space-y-2.5">
 												{#each block.pairs.filter((pair) => !pair.tag || pair.tag === modeTrame) as pair}
-													<div class="rounded-lg bg-card2 p-2.5">
+													<div class="rounded-[10px] border border-line/50 bg-card p-2.5">
 														<p class="text-[12.5px] font-semibold text-foreground">
 															« {pair.react} »
 														</p>
@@ -694,11 +738,11 @@
 											</div>
 										</div>
 									{:else if block.kind === 'args'}
-										<div class="rounded-xl bg-card p-3.5">
+										<div class="rounded-[13px] border border-line/60 bg-card2/50 p-3.5">
 											<div class="space-y-3">
 												{#each block.items as item}
 													<div>
-														<p class="text-[12.5px] font-semibold text-brand">{item.label}</p>
+														<p class="text-[12.5px] font-bold text-foreground">{item.label}</p>
 														<p class="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
 															{item.text}
 														</p>
@@ -708,7 +752,7 @@
 										</div>
 									{:else}
 										<p
-											class="rounded-xl bg-brand/10 px-3.5 py-3 text-[12px] leading-relaxed font-medium text-brand"
+											class="rounded-[12px] border border-line/70 bg-card2/60 px-3.5 py-3 text-[12px] leading-relaxed font-medium text-muted-foreground"
 										>
 											{block.text}
 										</p>
@@ -721,17 +765,17 @@
 			{:else if tab === 'qualification'}
 				<div class="mt-4 space-y-3">
 					<p
-						class="rounded-xl bg-card2 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
+						class="rounded-[13px] border border-line/70 bg-card2/60 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
 					>
 						Optimiser son temps est une des clés de la réussite. Mieux vaut qualifier un rendez-vous
 						que perdre une soirée. Les 6 critères sont obligatoires : s’il en manque un seul, il est
 						inutile de se déplacer.
 					</p>
 					{#each qualif as critere, i}
-						<div class="rounded-2xl bg-card2 p-4">
+						<div class="rounded-[16px] border border-line/70 bg-card2/50 p-4">
 							<div class="flex items-start gap-3">
 								<span
-									class="grid size-7 shrink-0 place-items-center rounded-xl bg-brand/10 text-[12px] font-bold text-brand"
+									class="grid size-7 shrink-0 place-items-center rounded-[9px] border border-line/70 bg-card text-[11.5px] font-extrabold text-foreground"
 								>
 									{i + 1}
 								</span>
@@ -748,22 +792,22 @@
 			{:else}
 				<div class="mt-4 space-y-3">
 					<p
-						class="rounded-xl bg-card2 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
+						class="rounded-[13px] border border-line/70 bg-card2/60 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground"
 					>
 						Objectif : glisser ces questions au fil de l’échange, sans effet interrogatoire, pour
 						qualifier le projet et le foyer. À poser avant la prise d’adresse.
 					</p>
 					{#each decouverte as point, i}
-						<div class="rounded-2xl bg-card2 p-4">
+						<div class="rounded-[16px] border border-line/70 bg-card2/50 p-4">
 							<div class="flex items-start gap-3">
 								<span
-									class="grid size-7 shrink-0 place-items-center rounded-xl bg-brand/10 text-[12px] font-bold text-brand tabular-nums"
+									class="grid size-7 shrink-0 place-items-center rounded-[9px] border border-line/70 bg-card text-[11.5px] font-extrabold text-foreground tabular-nums"
 								>
 									{i + 1}
 								</span>
 								<div class="min-w-0">
 									<p class="text-[13.5px] font-semibold text-foreground">{point.point}</p>
-									<p class="mt-0.5 text-[11.5px] font-medium text-brand">{point.objectif}</p>
+									<p class="mt-0.5 text-[11.5px] font-bold text-foreground">{point.objectif}</p>
 									<p class="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
 										{point.formule}
 									</p>

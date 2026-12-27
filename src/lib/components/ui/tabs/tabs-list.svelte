@@ -2,7 +2,7 @@
 	import { tv, type VariantProps } from 'tailwind-variants';
 
 	export const tabsListVariants = tv({
-		base: 'group/tabs-list inline-flex w-fit items-center justify-center rounded-xl border border-line bg-card2/60 p-1 text-muted-foreground group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col',
+		base: 'group/tabs-list inline-flex w-fit items-center justify-center rounded-[10px] border border-line bg-card2/60 p-1 text-muted-foreground group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col',
 		variants: {
 			variant: {
 				default: 'cn-tabs-list-variant-default gap-1',

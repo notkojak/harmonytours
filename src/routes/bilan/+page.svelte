@@ -11,19 +11,10 @@
 	import { authState } from '$lib/auth-state.svelte';
 	import Avatar from '$lib/components/Avatar.svelte';
 	import DoorStatusPin from '$lib/components/DoorStatusPin.svelte';
-	import {
-		appliquerEclairage3D,
-		configurerFondMiniature,
-		CARTE_3D_PITCH,
-		CARTE_3D_STYLE_URL,
-		encreLibellesLieux,
-		zoneDisplayColor
-	} from '$lib/zones/colors.js';
-	import { getTheme } from '$lib/theme';
+	import { SATELLITE_STYLE_URL, zoneDisplayColor } from '$lib/zones/colors.js';
 	import {
 		PIN_PIXEL_RATIO,
 		PIN_STATUSES,
-		pinEmoji,
 		pinIconExpression,
 		pinImageData,
 		pinImageId
@@ -222,9 +213,7 @@
 	let filterStatus = $state<string | null>(null);
 
 	// --- Carte Mapbox : points colorés par statut (comme la carte mobile) ---
-	// Fond 3D Standard, exactement comme l'appli mobile : relief, bâtiments en
-	// volume et caméra inclinée. L'éclairage suit le thème (jour / nuit), sans
-	// changer de style — donc sans perdre les calques des portes et des zones.
+	// Fond satellite plat, dans le même style que le Territoire et les conquêtes.
 
 	let container: HTMLDivElement | undefined = $state();
 	let map = $state<MapboxMap | null>(null);
@@ -295,7 +284,6 @@
 		fitPortes(map);
 	}
 
-
 	$effect(() => {
 		// Lecture explicite des dépendances (période / filtre / données) pour que
 		// Svelte trace bien le changement de période et mette à jour la carte.
@@ -317,7 +305,7 @@
 		const bounds = new mapboxgl.LngLatBounds();
 		for (const c of coords) bounds.extend(c);
 		try {
-			m.fitBounds(bounds, { padding: 46, duration: 200, maxZoom: 14, pitch: CARTE_3D_PITCH });
+			m.fitBounds(bounds, { padding: 46, duration: 200, maxZoom: 14, pitch: 0, bearing: 0 });
 		} catch {
 			// ignoré
 		}
@@ -344,10 +332,12 @@
 			mapboxgl.accessToken = token;
 			const m = new mapboxglModule.Map({
 				container: el,
-				style: CARTE_3D_STYLE_URL,
+				// Même carte satellite plate que le Territoire et les conquêtes.
+				style: SATELLITE_STYLE_URL,
 				center: [0.7171, 47.2777],
 				zoom: 11,
-				pitch: CARTE_3D_PITCH,
+				pitch: 0,
+				bearing: 0,
 				attributionControl: false
 			});
 			map = m;
@@ -370,7 +360,7 @@
 							source: 'equipe-zones',
 							paint: {
 								'fill-color': ['get', 'color'],
-								'fill-opacity': 0.1
+								'fill-opacity': 0.26
 							}
 						});
 					}
@@ -415,9 +405,6 @@
 							}
 						});
 					}
-					// Light-v11 écrit les villes en gris : en thème clair on les repasse
-					// à l'encre, à chaque chargement de style.
-					if (getTheme() === 'light') encreLibellesLieux(m);
 				} catch (err) {
 					console.error('bilan map layers setup failed', err);
 				}
@@ -425,35 +412,12 @@
 			}
 
 			m.on('load', () => {
-				configurerFondMiniature(m);
-				appliquerEclairage3D(m);
-				// Sans inclinaison, la 3D Standard reste vue du dessus.
-				m.easeTo({ pitch: CARTE_3D_PITCH, duration: 0 });
 				ensureLayers();
-			});
-
-			// Bascule automatique de l'éclairage quand on change de thème. Le fond
-			// reste le même : les calques ne sont pas détruits.
-			let currentLight = getTheme() === 'light';
-			const themeObserver = new MutationObserver(() => {
-				const light = getTheme() === 'light';
-				if (light === currentLight) return;
-				currentLight = light;
-				appliquerEclairage3D(m);
-			});
-			themeObserver.observe(document.documentElement, {
-				attributes: true,
-				attributeFilter: ['class']
 			});
 
 			const ro = new ResizeObserver(() => m.resize());
 			ro.observe(el);
 			cleanup = () => {
-				try {
-					themeObserver.disconnect();
-				} catch {
-					// ignoré
-				}
 				try {
 					ro.disconnect();
 				} catch {
@@ -509,11 +473,10 @@
 			point: 'bg-violet-500'
 		}
 	};
-
 </script>
 
 <div class="space-y-5">
-	<Card class="gap-0 rounded-2xl border-0 py-0 shadow-none">
+	<Card class="gap-0 rounded-[22px] border border-line/70 bg-card py-0 shadow-none">
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[14px] font-semibold">
@@ -527,10 +490,10 @@
 
 			<div class="flex flex-wrap items-center gap-2">
 				<!-- Navigation dans la période -->
-				<div class="flex items-center gap-0.5 rounded-full bg-card2 p-1">
+				<div class="flex items-center gap-0.5 rounded-[10px] border border-line/70 bg-card2 p-1">
 					<button
 						type="button"
-						class="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+						class="grid size-7 place-items-center rounded-[8px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
 						onclick={prevPeriod}
 						aria-label="Période précédente"
 						title="Période précédente"
@@ -544,7 +507,7 @@
 					</span>
 					<button
 						type="button"
-						class="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
+						class="grid size-7 place-items-center rounded-[8px] text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
 						onclick={nextPeriod}
 						aria-label="Période suivante"
 						title="Période suivante"
@@ -554,14 +517,14 @@
 				</div>
 
 				<!-- Vue jour / semaine / mois -->
-				<div class="flex items-center gap-1 rounded-full bg-card2 p-1">
+				<div class="flex items-center gap-1 rounded-[10px] border border-line/70 bg-card2 p-1">
 					<button
 						type="button"
 						class={[
-							'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all duration-150',
+							'qg-tab-btn px-3 py-1.5 text-[11.5px] font-bold transition-all duration-150',
 							periodMode === 'day'
-								? 'bg-primary text-primary-foreground shadow-sm'
-								: 'text-muted-foreground hover:bg-card hover:text-ink'
+								? 'qg-tab-active'
+								: 'text-muted-foreground hover:bg-card hover:text-foreground'
 						].join(' ')}
 						onclick={() => selectPeriodMode('day')}
 					>
@@ -570,10 +533,10 @@
 					<button
 						type="button"
 						class={[
-							'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all duration-150',
+							'qg-tab-btn px-3 py-1.5 text-[11.5px] font-bold transition-all duration-150',
 							periodMode === 'week'
-								? 'bg-primary text-primary-foreground shadow-sm'
-								: 'text-muted-foreground hover:bg-card hover:text-ink'
+								? 'qg-tab-active'
+								: 'text-muted-foreground hover:bg-card hover:text-foreground'
 						].join(' ')}
 						onclick={() => selectPeriodMode('week')}
 					>
@@ -582,10 +545,10 @@
 					<button
 						type="button"
 						class={[
-							'rounded-full px-3 py-1 text-[11.5px] font-medium transition-all duration-150',
+							'qg-tab-btn px-3 py-1.5 text-[11.5px] font-bold transition-all duration-150',
 							periodMode === 'month'
-								? 'bg-primary text-primary-foreground shadow-sm'
-								: 'text-muted-foreground hover:bg-card hover:text-ink'
+								? 'qg-tab-active'
+								: 'text-muted-foreground hover:bg-card hover:text-foreground'
 						].join(' ')}
 						onclick={() => selectPeriodMode('month')}
 					>
@@ -598,15 +561,17 @@
 		<CardContent class="px-5 pt-4 pb-5">
 			<!-- Onglets équipe (admin / directeur de zone) : « Tous » ou un membre -->
 			{#if isScopeAll && (people.data?.length ?? 0) > 0}
-				<div class="mb-4 flex max-w-full flex-wrap items-center gap-1 rounded-full bg-card2 p-1">
+				<div
+					class="mb-4 flex max-w-full flex-wrap items-center gap-1 rounded-[12px] border border-line/70 bg-card2 p-1"
+				>
 					<button
 						type="button"
 						onclick={() => (memberId = null)}
 						class={[
-							'flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-all duration-150',
+							'qg-tab-btn flex items-center justify-center gap-1 px-3 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all duration-150',
 							memberId === null
-								? 'bg-primary text-primary-foreground shadow-sm'
-								: 'text-muted-foreground hover:bg-card hover:text-ink'
+								? 'qg-tab-active'
+								: 'text-muted-foreground hover:bg-card hover:text-foreground'
 						].join(' ')}
 					>
 						Tous
@@ -616,10 +581,10 @@
 							type="button"
 							onclick={() => (memberId = p._id)}
 							class={[
-								'flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-all duration-150',
+								'qg-tab-btn flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all duration-150',
 								memberId === p._id
-									? 'bg-primary text-primary-foreground shadow-sm'
-									: 'text-muted-foreground hover:bg-card hover:text-ink'
+									? 'qg-tab-active'
+									: 'text-muted-foreground hover:bg-card hover:text-foreground'
 							].join(' ')}
 						>
 							<Avatar
@@ -657,17 +622,18 @@
 					</header>
 					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
 						{#each pipelineRows as row}
-							<div class="rounded-2xl bg-card2 px-3 py-2.5">
+							<div
+								class="rounded-[16px] border border-line/70 bg-card2/70 px-3.5 py-3 transition-colors hover:border-line-strong"
+							>
 								<div class="flex items-center gap-2">
-									<DoorStatusPin
-										status={row.status ?? row.key}
-										emoji={pinEmoji(row.status ?? row.key)}
-									/>
+									<DoorStatusPin status={row.status ?? row.key} />
 									<span class="truncate text-[11.5px] font-medium text-muted-foreground">
 										{row.label}
 									</span>
 								</div>
-								<p class="mt-1.5 text-[19px] leading-none font-bold text-foreground tabular-nums">
+								<p
+									class="mt-1.5 text-[20px] leading-none font-extrabold text-foreground tabular-nums"
+								>
 									{row.value}
 								</p>
 							</div>
@@ -687,14 +653,18 @@
 					</header>
 					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
 						{#each gmsRows as row}
-							<div class="rounded-2xl bg-card2 px-3 py-2.5">
+							<div
+								class="rounded-[16px] border border-line/70 bg-card2/70 px-3.5 py-3 transition-colors hover:border-line-strong"
+							>
 								<div class="flex items-center gap-2">
-									<DoorStatusPin status={row.status} emoji={pinEmoji(row.status)} />
+									<DoorStatusPin status={row.status} />
 									<span class="truncate text-[11.5px] font-medium text-muted-foreground">
 										{row.label}
 									</span>
 								</div>
-								<p class="mt-1.5 text-[19px] leading-none font-bold text-foreground tabular-nums">
+								<p
+									class="mt-1.5 text-[20px] leading-none font-extrabold text-foreground tabular-nums"
+								>
 									{row.value}
 								</p>
 							</div>
@@ -725,10 +695,10 @@
 							type="button"
 							onclick={() => (filterStatus = null)}
 							class={[
-								'rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+								'qg-tab-btn px-2.5 py-1.5 text-[11.5px] font-bold transition-colors',
 								filterStatus === null
-									? 'bg-primary text-primary-foreground shadow-sm'
-									: 'bg-card2 text-muted-foreground hover:bg-glass-3 hover:text-ink'
+									? 'qg-tab-active'
+									: 'border border-line/70 bg-card2 text-muted-foreground hover:bg-card hover:text-foreground'
 							].join(' ')}
 						>
 							Tous
@@ -740,12 +710,13 @@
 								type="button"
 								onclick={() => (filterStatus = actif ? null : s.status)}
 								class={[
-									'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors',
-									actif ? teinte?.actif : teinte?.repos
+									'flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors',
+									actif
+										? 'qg-tab-active'
+										: 'border-line/70 bg-card2 text-muted-foreground hover:bg-card hover:text-foreground'
 								].join(' ')}
 							>
-								<span
-									class={['size-2 rounded-full', actif ? 'bg-white/80' : teinte?.point].join(' ')}
+								<span class={['size-2 rounded-full', actif ? 'bg-white' : teinte?.point].join(' ')}
 								></span>
 								{doorStatusLabel(s.status)}
 							</button>

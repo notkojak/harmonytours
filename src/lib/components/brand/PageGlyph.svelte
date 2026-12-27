@@ -33,6 +33,7 @@
 		'/chiffrage': Calculator,
 		'/progression': Sprout,
 		'/rpg': Trophy,
+		'/qg': Trophy,
 		'/books': Library,
 		'/administration': ShieldCheck,
 		'/direction': Compass

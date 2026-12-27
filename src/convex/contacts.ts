@@ -11,6 +11,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { canManageEmployes, canReassignContact, getCurrentUser } from './permissions';
 import { canViewAllCrm, isUserInScope, visibleAgencyIds } from './access';
 import { qualifValidator } from './schema';
+import { attribuerQgDeballeRdv, attribuerQgRdvAnnule, attribuerQgVenteRdv } from './qg';
 
 /** Téléphone réduit aux chiffres : sert de clé de détection des doublons. */
 export function phoneKeyOf(phone: string | undefined | null): string | undefined {
@@ -24,7 +25,7 @@ export function nameKeyOf(name: string | undefined | null): string {
 		.replace(/[\u0300-\u036f]/g, '')
 		.toLocaleLowerCase('fr-FR')
 		.replace(/[^\p{L}\p{N}]+/gu, ' ')
-	.trim();
+		.trim();
 }
 
 function displayName(u: { firstName?: string; lastName?: string; email?: string }): string {
@@ -159,7 +160,9 @@ export const create = mutation({
 		longitude: v.optional(v.number()),
 		phone: v.optional(v.string()),
 		projet: v.optional(v.string()),
-		source: v.optional(v.union(v.literal('TAP'), v.literal('GMS'), v.literal('PHONE'))),
+		source: v.optional(
+			v.union(v.literal('TAP'), v.literal('GMS'), v.literal('PHONE'), v.literal('LEAD'))
+		),
 		note: v.optional(v.string()),
 		// Questions découverte : structuré, stocké hors de la note.
 		qualif: v.optional(qualifValidator),
@@ -405,6 +408,35 @@ export const setFollowUpFields = mutation({
 			patch.statut = 'actif';
 		}
 		await ctx.db.patch(args.contactId, patch);
+		// QG : changements d'état du RDV depuis le CRM.
+		// Déballé +50 XP, vendu +500 XP, annulé -200 XP pour le commercial du RDV.
+		if (status && status !== fu.status) {
+			try {
+				const responsable = patch.followUp.commercialId ?? contact.createdBy;
+				if (status === 'déballé') {
+					await attribuerQgDeballeRdv(ctx, {
+						userId: responsable,
+						agencyId: contact.agencyId,
+						contactId: String(contact._id)
+					});
+				} else if (status === 'vendu') {
+					await attribuerQgVenteRdv(ctx, {
+						userId: responsable,
+						agencyId: contact.agencyId,
+						contactId: String(contact._id)
+					});
+				} else if (status === 'annulé') {
+					await attribuerQgRdvAnnule(ctx, {
+						userId: responsable,
+						agencyId: contact.agencyId,
+						contactId: String(contact._id),
+						annulationDate: patch.followUp.annulationDate ?? Date.now()
+					});
+				}
+			} catch {
+				// la mise à jour du suivi ne doit pas être bloquée par le QG
+			}
+		}
 	}
 });
 
@@ -1240,7 +1272,9 @@ export const update = mutation({
 		longitude: v.optional(v.number()),
 		phone: v.optional(v.string()),
 		projet: v.optional(v.string()),
-		source: v.optional(v.union(v.literal('TAP'), v.literal('GMS'), v.literal('PHONE'))),
+		source: v.optional(
+			v.union(v.literal('TAP'), v.literal('GMS'), v.literal('PHONE'), v.literal('LEAD'))
+		),
 		note: v.optional(v.string()),
 		// Questions découverte : structuré, stocké hors de la note.
 		qualif: v.optional(qualifValidator),
@@ -1290,7 +1324,7 @@ export const update = mutation({
 			phone?: string;
 			phoneKey?: string;
 			projet?: string;
-			source?: 'TAP' | 'GMS' | 'PHONE';
+			source?: 'TAP' | 'GMS' | 'PHONE' | 'LEAD';
 			note?: string;
 			followUp?: {
 				type: 'rappel' | 'rdv';
@@ -1396,6 +1430,37 @@ export const update = mutation({
 		}
 
 		await ctx.db.patch(args.contactId, patch);
+		// QG : changement d'état du RDV depuis l'édition de la fiche.
+		const nouveauStatutRdv = args.followUp?.type === 'rdv' ? args.followUp.status : undefined;
+		const ancienStatutRdv = contact.followUp?.type === 'rdv' ? contact.followUp.status : undefined;
+		if (nouveauStatutRdv && nouveauStatutRdv !== ancienStatutRdv) {
+			try {
+				const fuPatch = patch.followUp as any;
+				const responsable = fuPatch?.commercialId ?? contact.createdBy;
+				if (nouveauStatutRdv === 'déballé') {
+					await attribuerQgDeballeRdv(ctx, {
+						userId: responsable,
+						agencyId: contact.agencyId,
+						contactId: String(contact._id)
+					});
+				} else if (nouveauStatutRdv === 'vendu') {
+					await attribuerQgVenteRdv(ctx, {
+						userId: responsable,
+						agencyId: contact.agencyId,
+						contactId: String(contact._id)
+					});
+				} else if (nouveauStatutRdv === 'annulé') {
+					await attribuerQgRdvAnnule(ctx, {
+						userId: responsable,
+						agencyId: contact.agencyId,
+						contactId: String(contact._id),
+						annulationDate: fuPatch?.annulationDate ?? Date.now()
+					});
+				}
+			} catch {
+				// ignoré
+			}
+		}
 	}
 });
 

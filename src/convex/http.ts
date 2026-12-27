@@ -4,13 +4,22 @@ import { signin, me } from './auth_mobile';
 import { beastdoorSync, upsertPorteDirect } from './beastdoor';
 import {
 	agenda,
+	bilanVisite,
 	createContact,
 	createEvenement,
 	deleteContact,
 	deleteEvenement,
 	getContact,
+	gmsAssignMobile,
+	gmsMobile,
+	gmsPlanningMobile,
 	listCommerciaux,
 	markContactPrinted,
+	qgAnnuler,
+	qgDemander,
+	qgDemanderCollectif,
+	qgMobile,
+	presenceMobile,
 	setFollowUp,
 	updateContact,
 	updateEvenement
@@ -45,5 +54,26 @@ http.route({ path: '/api/mobile/evenements/delete', method: 'POST', handler: del
 http.route({ path: '/api/mobile/beastdoor-sync', method: 'POST', handler: beastdoorSync });
 // Écriture directe d'une porte (sans passer par la file de synchro de l'app).
 http.route({ path: '/api/mobile/portes', method: 'POST', handler: upsertPorteDirect });
+// QG du chasseur : profil, boutique individuelle, parcours, classement et collectif.
+http.route({ path: '/api/mobile/qg', method: 'POST', handler: qgMobile });
+http.route({ path: '/api/mobile/qg/demander', method: 'POST', handler: qgDemander });
+http.route({ path: '/api/mobile/qg/annuler', method: 'POST', handler: qgAnnuler });
+http.route({
+	path: '/api/mobile/qg/demander-collectif',
+	method: 'POST',
+	handler: qgDemanderCollectif
+});
+
+// Présence temps réel des commerciaux sur la carte mobile.
+http.route({ path: '/api/mobile/presence', method: 'POST', handler: presenceMobile });
+
+// Bilan de visite : transcription locale -> récapitulatif IA / express.
+http.route({ path: '/api/mobile/bilan', method: 'POST', handler: bilanVisite });
+
+// Pins GMS de l'agence pour le bandeau GMS de l'accueil mobile.
+http.route({ path: '/api/mobile/gms', method: 'POST', handler: gmsMobile });
+// Planning hebdomadaire des GMS (agenda mobile) et affectation administrateur.
+http.route({ path: '/api/mobile/gms/planning', method: 'POST', handler: gmsPlanningMobile });
+http.route({ path: '/api/mobile/gms/assign', method: 'POST', handler: gmsAssignMobile });
 
 export default http;

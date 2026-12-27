@@ -97,7 +97,9 @@ const contacts = defineTable({
 	// réapparaissent tant que la purge n'est pas demandée.
 	deletedAt: v.optional(v.number()),
 	deletedBy: v.optional(v.id('users')),
-	source: v.optional(v.union(v.literal('TAP'), v.literal('GMS'), v.literal('PHONE'))),
+	source: v.optional(
+		v.union(v.literal('TAP'), v.literal('GMS'), v.literal('PHONE'), v.literal('LEAD'))
+	),
 	note: v.optional(v.string()),
 	statut: v.optional(v.union(v.literal('actif'), v.literal('traité'))),
 	recontacts: v.optional(v.array(v.object({ date: v.number(), response: v.string() }))),
@@ -300,12 +302,54 @@ const ventes = defineTable({
 
 // Schéma final du projet Harmony. Les tables d'authentification (users,
 // authAccounts, authSessions, authVerifiers) sont fournies par Convex Auth.
+
+// Leads issus des landing pages (formulaire simulateur).
+const leads = defineTable({
+	nom: v.string(),
+	telephone: v.string(),
+	phoneKey: v.string(),
+	codePostal: v.string(),
+	offre: v.string(),
+	reponses: v.optional(v.any()),
+	resultat: v.optional(v.string()),
+	creneau: v.optional(v.string()),
+	source: v.optional(v.string()),
+	utmSource: v.optional(v.string()),
+	utmMedium: v.optional(v.string()),
+	utmCampaign: v.optional(v.string()),
+	utmContent: v.optional(v.string()),
+	utmTerm: v.optional(v.string()),
+	fbclid: v.optional(v.string()),
+	pagePath: v.optional(v.string()),
+	statut: v.optional(
+		v.union(
+			v.literal('nouveau'),
+			v.literal('a_rappeler'),
+			v.literal('rdv'),
+			v.literal('devis'),
+			v.literal('gagne'),
+			v.literal('perdu'),
+			v.literal('traite')
+		)
+	),
+	// Statut précédent, restauré quand on retire un lead des traités.
+	statutAvantTraite: v.optional(v.string()),
+	note: v.optional(v.string()),
+	// Contact créé quand le lead est transformé en rappel / rendez-vous.
+	contactId: v.optional(v.id('contacts')),
+	createdAt: v.number(),
+	updatedAt: v.optional(v.number())
+})
+	.index('by_phone_key', ['phoneKey'])
+	.index('by_statut', ['statut']);
+
 export default defineSchema({
 	...authTables,
 	users,
 	agences,
 	contacts,
 	ventes,
+	leads,
 
 	// Événements de l'agenda (réunion, formation, prospection, gestion dossier),
 	// créés par les managers (admin, animateur, directeur d'agence).
@@ -347,7 +391,18 @@ export default defineSchema({
 		latitude: v.number(),
 		longitude: v.number(),
 		agencyId: v.optional(v.id('agences')),
-		createdAt: v.number()
+		createdAt: v.number(),
+		// Planning hebdomadaire de la GMS (lundi → samedi) : pour chaque jour,
+		// les membres affectés à l'ouverture et à la fermeture.
+		planning: v.optional(
+			v.array(
+				v.object({
+					jour: v.number(), // 0 = lundi … 5 = samedi
+					ouvertures: v.array(v.id('users')),
+					fermetures: v.array(v.id('users'))
+				})
+			)
+		)
 	})
 		.index('by_externalId', ['externalId'])
 		.index('by_createdAt', ['createdAt'])
@@ -677,13 +732,19 @@ export default defineSchema({
 		geometry: v.any(),
 		consigne: v.string(),
 		agencyId: v.optional(v.id('agences')),
-		assignedUserId: v.id('users'),
+		// Ancien champ d'affectation individuelle, conservé optionnel pour les
+		// campagnes existantes. Les nouvelles campagnes appartiennent à l'équipe
+		// (agencyId) et ne sont plus liées à un commercial.
+		assignedUserId: v.optional(v.id('users')),
 		createdBy: v.id('users'),
 		totalHouses: v.number(),
 		inventoryStatus: v.string(),
 		inventoryVersion: v.number(),
 		inventoryError: v.optional(v.string()),
 		status: v.string(),
+		// Date à laquelle la campagne est devenue « Territoire acquis ».
+		// Au bout d'un an, elle redevient une zone refaisable.
+		conqueredAt: v.optional(v.number()),
 		createdAt: v.number(),
 		updatedAt: v.number()
 	})
@@ -709,6 +770,9 @@ export default defineSchema({
 		id: v.string(),
 		campaignId: v.string(),
 		houseKey: v.string(),
+		// Porte BeastDoor à l'origine du sonnage : supprimer le point supprime
+		// aussi son comptage dans la campagne.
+		addressId: v.optional(v.string()),
 		userId: v.id('users'),
 		deviceId: v.optional(v.string()),
 		rungAt: v.number(),
@@ -720,8 +784,131 @@ export default defineSchema({
 		.index('by_doc_id', ['id'])
 		.index('by_campaign', ['campaignId'])
 		.index('by_campaign_house', ['campaignId', 'houseKey'])
+		.index('by_address', ['addressId'])
 		.index('by_user', ['userId'])
 		.index('by_user_updated', ['userId', 'updatedAt']),
+
+	// ------------------------------------------------------------------
+	// QG du chasseur : carrière (XP), crédits d'échange et boutique.
+	// ------------------------------------------------------------------
+	qgComptes: defineTable({
+		userId: v.id('users'),
+		agencyId: v.optional(v.id('agences')),
+		xpTotal: v.number(),
+		credits: v.number(),
+		// Plus haut palier (6 à 9) validé par l'administration.
+		niveauValide: v.optional(v.number()),
+		updatedAt: v.number()
+	}).index('by_user', ['userId']),
+
+	// Boosters QG par agence. Le Double XP est actif pour la journée de Paris
+	// correspondant à doubleXpDate (date YYYY-MM-DD), puis expire automatiquement.
+	// Présence temps réel des commerciaux sur la carte BeastDoor.
+	// Une seule ligne par utilisateur, mise à jour par heartbeat et supprimée
+	// dès qu'il quitte l'app ; les lignes trop anciennes sont ignorées (TTL).
+	beastdoorPresences: defineTable({
+		userId: v.id('users'),
+		agencyId: v.optional(v.id('agences')),
+		latitude: v.number(),
+		longitude: v.number(),
+		updatedAt: v.number()
+	})
+		.index('by_user', ['userId'])
+		.index('by_agency', ['agencyId']),
+
+	qgBoosters: defineTable({
+		agencyId: v.id('agences'),
+		doubleXpDate: v.optional(v.string()),
+		updatedAt: v.number(),
+		updatedBy: v.optional(v.id('users'))
+	}).index('by_agency', ['agencyId']),
+
+	qgJournal: defineTable({
+		userId: v.id('users'),
+		agencyId: v.optional(v.id('agences')),
+		kind: v.string(), // gain | depense | remboursement | correction | ajustement
+		category: v.optional(v.string()), // Prospection | Rendez-vous | Vente | Progression
+		label: v.string(),
+		xpDelta: v.number(),
+		creditsDelta: v.number(),
+		doorId: v.optional(v.string()),
+		tier: v.optional(v.number()),
+		sourceKey: v.string(),
+		motif: v.optional(v.string()),
+		// Date d'annulation du gain (suppression de la porte / visite, relance).
+		reversedAt: v.optional(v.number()),
+		createdAt: v.number()
+	})
+		.index('by_user_created', ['userId', 'createdAt'])
+		.index('by_source', ['sourceKey'])
+		.index('by_door', ['doorId']),
+
+	qgDemandes: defineTable({
+		id: v.string(),
+		userId: v.id('users'),
+		rewardId: v.string(),
+		rewardTitle: v.string(),
+		cost: v.number(),
+		status: v.string(), // en_attente | validee | refusee | annulee
+		note: v.optional(v.string()),
+		decidedBy: v.optional(v.id('users')),
+		decidedAt: v.optional(v.number()),
+		createdAt: v.number(),
+		updatedAt: v.number()
+	})
+		.index('by_doc_id', ['id'])
+		.index('by_user', ['userId'])
+		.index('by_status', ['status']),
+
+	// Caisse et boutique collectives de l'agence.
+	qgCollectifComptes: defineTable({
+		agencyId: v.id('agences'),
+		credits: v.number(),
+		updatedAt: v.number()
+	}).index('by_agency', ['agencyId']),
+
+	qgCollectifJournal: defineTable({
+		agencyId: v.id('agences'),
+		kind: v.string(), // gain | depense | remboursement | correction
+		label: v.string(),
+		creditsDelta: v.number(),
+		sourceKey: v.string(),
+		createdAt: v.number()
+	})
+		.index('by_agency_created', ['agencyId', 'createdAt'])
+		.index('by_source', ['sourceKey']),
+
+	qgCollectifDemandes: defineTable({
+		id: v.string(),
+		agencyId: v.id('agences'),
+		userId: v.id('users'),
+		rewardId: v.string(),
+		rewardTitle: v.string(),
+		cost: v.number(),
+		status: v.string(), // en_attente | validee | refusee | annulee
+		note: v.optional(v.string()),
+		decidedBy: v.optional(v.id('users')),
+		decidedAt: v.optional(v.number()),
+		createdAt: v.number(),
+		updatedAt: v.number()
+	})
+		.index('by_doc_id', ['id'])
+		.index('by_agency', ['agencyId'])
+		.index('by_agency_status', ['agencyId', 'status'])
+		.index('by_user', ['userId']),
+
+	// Organigramme d'agence : un prospecteur est rattaché à un manager commercial.
+	qgAffectations: defineTable({
+		agencyId: v.id('agences'),
+		managerId: v.id('users'),
+		prospecteurId: v.id('users'),
+		createdAt: v.number(),
+		updatedAt: v.number(),
+		updatedBy: v.id('users')
+	})
+		.index('by_agency', ['agencyId'])
+		.index('by_manager', ['managerId'])
+		.index('by_prospecteur', ['prospecteurId']),
 
 	// Tables métier du projet.
 	stats: defineTable({

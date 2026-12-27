@@ -138,12 +138,14 @@
 </script>
 
 <div class="space-y-5">
-	<Card class="gap-0 rounded-[22px] border-0 bg-card py-0 shadow-none">
+	<Card class="gap-0 rounded-[22px] border border-line/70 bg-card py-0 shadow-none">
 		<CardHeader
-			class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-brand/[0.06] via-transparent to-transparent px-5 py-4"
+			class="flex flex-wrap items-center justify-between gap-3 border-b border-line/60 bg-card px-5 py-4"
 		>
 			<div class="flex min-w-0 items-center gap-3">
-				<span class="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand">
+				<span
+					class="grid size-9 shrink-0 place-items-center rounded-[10px] bg-card2 text-foreground"
+				>
 					<Users class="size-4" strokeWidth={1.9} />
 				</span>
 				<div class="min-w-0">
@@ -156,15 +158,13 @@
 							{filtered.length}
 						</Badge>
 					</CardTitle>
-					<p class="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-						Portefeuille clients, produits signés et encours TTC
-					</p>
+					<p class="mt-0.5 truncate text-[11.5px] text-muted-foreground">Portefeuille clients</p>
 				</div>
 			</div>
 			<div class="flex items-center gap-2">
 				{#if filtered.length > 0}
 					<div
-						class="hidden h-9 items-center gap-2 rounded-full bg-card2 px-3.5 text-[12px] tabular-nums sm:flex"
+						class="hidden h-9 items-center gap-2 rounded-[10px] border border-line/70 bg-card2 px-3.5 text-[12px] tabular-nums sm:flex"
 					>
 						<span class="text-[10.5px] font-bold tracking-wider text-muted-foreground uppercase">
 							Total TTC
@@ -190,7 +190,7 @@
 						type="search"
 						placeholder="Rechercher par nom…"
 						bind:value={search}
-						class="h-10 w-full rounded-full border-0 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
+						class="h-10 w-full rounded-[10px] border border-line/70 bg-card2 pr-3.5 pl-9 text-[12.5px] shadow-none transition-colors focus-visible:bg-card focus-visible:ring-3 focus-visible:ring-brand/15"
 					/>
 				</div>
 			</div>
@@ -236,7 +236,7 @@
 							{:else}
 								{#each filtered as client (client.contact._id)}
 									<TableRow
-										class="cursor-pointer border-0 transition-colors [&:hover>td]:bg-glass-3 [&>td]:bg-card2 [&>td:first-child]:rounded-l-xl [&>td:last-child]:rounded-r-xl"
+										class="cursor-pointer border-0 transition-colors [&:hover>td]:bg-glass-3 [&>td]:bg-card2 [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px]"
 										onclick={() => openFiche(client)}
 									>
 										<TableCell class={BODY_CELL}>

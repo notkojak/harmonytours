@@ -1,36 +1,30 @@
 <script lang="ts">
 	// Le pin de porte de BeastDoor, repris de l'appli mobile : un écusson
 	// hexagonal légèrement incliné, de la couleur du statut, un médaillon blanc
-	// en relief et l'émoji du statut au centre. Le dessin, ses teintes et son
-	// contour vivent dans `$lib/door-pin`, partagés avec la carte Mapbox.
+	// en relief et l'icône vectorielle colorée du statut au centre. Le dessin,
+	// ses teintes, son contour et ses glyphes vivent dans `$lib/door-pin`.
 	import {
-		emojiBaselineOffset,
 		normalizePinStatus,
 		PIN_CONTOUR,
+		pinIconColor,
+		pinIconPath,
 		pinPalette
 	} from '$lib/door-pin.js';
 
 	type Props = {
 		/** Statut BeastDoor (refus, refus_question, rdv, contact, etude…). */
 		status?: string | null;
-		/** Émoji dessiné dans le médaillon. */
-		emoji?: string;
 		/** Côté du pin en pixels. */
 		size?: number;
 		class?: string;
 	};
 
-	let { status = null, emoji = '•', size = 28, class: className = '' }: Props = $props();
+	let { status = null, size = 28, class: className = '' }: Props = $props();
 
 	const key = $derived(normalizePinStatus(status));
 	const palette = $derived(pinPalette(status));
-	// L'encre de l'émoji est centrée sur le médaillon : sa hauteur réelle est
-	// mesurée dans un canvas, car les polices d'émoji ne se centrent pas comme
-	// le texte. 0 au rendu serveur, la valeur juste après hydratation.
-	let dyEmoji = $state(0);
-	$effect(() => {
-		dyEmoji = emojiBaselineOffset(emoji);
-	});
+	const iconPath = $derived(pinIconPath(status));
+	const iconColor = $derived(pinIconColor(status));
 	// L'identifiant du dégradé est stable (même statut = mêmes teintes) : pas de
 	// décalage entre le rendu serveur et l'hydratation.
 	const gid = $derived(`pin-${key}`);
@@ -71,21 +65,8 @@
 		<ellipse cx="22" cy="9" rx="12" ry="6" fill="#ffffff" opacity="0.22" />
 		<!-- Médaillon blanc en relief. -->
 		<circle cx="22" cy="21.56" r="9.02" fill="#ffffff" />
-		<circle
-			cx="22"
-			cy="21.56"
-			r="8.8"
-			fill="none"
-			stroke="#e3e6ec"
-			stroke-width="0.5"
-		/>
-		<text
-			x="22"
-			y={21.56 + dyEmoji}
-			text-anchor="middle"
-			dominant-baseline="alphabetic"
-			font-size="12.5"
-			>{emoji}</text
-		>
+		<circle cx="22" cy="21.56" r="8.8" fill="none" stroke="#e3e6ec" stroke-width="0.5" />
+		<!-- Icône vectorielle colorée du statut, centrée dans le médaillon. -->
+		<path d={iconPath} transform="translate(13.6 13.16) scale(0.7)" fill={iconColor} />
 	</g>
 </svg>

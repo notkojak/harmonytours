@@ -171,10 +171,12 @@
 		return map;
 	});
 
-	// Réunion : créneau fixe lundi et vendredi matin 8h30–9h30.
+	// Créneaux fixes du matin 8h30–9h30 : Réunion le lundi, Formation le vendredi.
 	function isReunionDay(day: Date): boolean {
-		const d = day.getDay();
-		return d === 1 || d === 5;
+		return day.getDay() === 1;
+	}
+	function isFormationDay(day: Date): boolean {
+		return day.getDay() === 5;
 	}
 
 	type PoseRow = {
@@ -191,6 +193,7 @@
 	type AgendaBlock = {
 		id: string;
 		kind: 'rdv' | 'evenement' | 'gestion' | 'reunion' | 'pose';
+		formation?: boolean;
 		startSlot: number;
 		endSlot: number;
 		lane: number;
@@ -301,15 +304,17 @@
 			});
 			map.set(date, [...(map.get(date) ?? []), ...blocks]);
 		}
-		// Créneau fixe « Réunion » (lundi et vendredi matin 8h30–9h30).
+		// Créneaux fixes du matin : Réunion le lundi, Formation le vendredi.
 		for (const day of gridDays) {
-			if (isReunionDay(day)) {
+			if (isReunionDay(day) || isFormationDay(day)) {
 				const date = toISO(day);
+				const formation = isFormationDay(day);
 				map.set(date, [
 					...(map.get(date) ?? []),
 					{
-						id: `reunion-${date}-1`,
+						id: `${formation ? 'formation' : 'reunion'}-${date}-1`,
 						kind: 'reunion',
+						formation,
 						startSlot: timeToSlot('08:30'),
 						endSlot: timeToSlot('09:30'),
 						lane: 0,
@@ -514,7 +519,7 @@
 		| { id: string; kind: 'evenement'; time: string; evenement: EventRow }
 		| { id: string; kind: 'pose'; time: string; pose: PoseRow }
 		| { id: string; kind: 'gestion'; time: string }
-		| { id: string; kind: 'reunion'; time: string };
+		| { id: string; kind: 'reunion'; time: string; formation?: boolean };
 
 	const monthItemsByDate = $derived.by(() => {
 		const map = new Map<string, MonthItem[]>();
@@ -548,11 +553,17 @@
 			map.set(date, [...(map.get(date) ?? []), ...items]);
 		}
 		for (const cell of monthCells) {
-			if (isReunionDay(cell)) {
+			if (isReunionDay(cell) || isFormationDay(cell)) {
 				const date = toISO(cell);
+				const formation = isFormationDay(cell);
 				map.set(date, [
 					...(map.get(date) ?? []),
-					{ id: `reunion-${date}`, kind: 'reunion' as const, time: '08:30' }
+					{
+						id: `${formation ? 'formation' : 'reunion'}-${date}`,
+						kind: 'reunion' as const,
+						formation,
+						time: '08:30'
+					}
 				]);
 			}
 		}
@@ -570,7 +581,7 @@
 		| { id: string; kind: 'rdv'; time: string; rdv: ContactRow }
 		| { id: string; kind: 'evenement'; time: string; evenement: EventRow }
 		| { id: string; kind: 'pose'; time: string; pose: PoseRow }
-		| { id: string; kind: 'reunion'; time: string };
+		| { id: string; kind: 'reunion'; time: string; formation?: boolean };
 
 	type ListGroup = { date: string; day: Date; items: ListItem[] };
 
@@ -596,8 +607,14 @@
 					pose
 				});
 			}
-			if (isReunionDay(day)) {
-				items.push({ id: `reunion-${date}`, kind: 'reunion', time: '08:30' });
+			if (isReunionDay(day) || isFormationDay(day)) {
+				const formation = isFormationDay(day);
+				items.push({
+					id: `${formation ? 'formation' : 'reunion'}-${date}`,
+					kind: 'reunion',
+					formation,
+					time: '08:30'
+				});
 			}
 			items.sort((a, b) => listSortKey(a.time).localeCompare(listSortKey(b.time)));
 			return { date, day, items };
@@ -1229,14 +1246,6 @@
 					</span>
 				{/each}
 			</div>
-			{#if canCreateEvents && view === 'mois'}
-				<p
-					class="mb-3 rounded-xl border border-line/70 bg-card2/55 px-3 py-2 text-[11px] text-muted-foreground"
-				>
-					Glissez une plage vide pour créer un événement, un bloc pour le déplacer, son bord bas
-					pour l'étirer — <kbd class="font-mono text-[10px]">Échap</kbd> annule le geste.
-				</p>
-			{/if}
 
 			{#if view !== 'mois'}
 				<!-- Vues jour et semaine : une liste par jour, plutôt qu'une grille horaire. -->
@@ -1361,13 +1370,16 @@
 														</span>
 													</button>
 												{:else}
-													{@const soustitreReunion = 'Créneau fixe 08:30–09:30'}
+													{@const estFormation = item.formation === true}
+													{@const soustitreFixe = 'Créneau fixe 08:30–09:30'}
 													<div
 														class={[
 															'flex items-center gap-2 rounded-xl px-2 py-1.5 text-[11.5px] font-medium',
-															REUNION_FIXED_SLOT
+															estFormation ? EVENT_STYLE.formation : REUNION_FIXED_SLOT
 														].join(' ')}
-														title="Réunion — créneau fixe (lundi et vendredi 8h30–9h30)"
+														title={estFormation
+															? 'Formation — créneau fixe (vendredi 8h30–9h30)'
+															: 'Réunion — créneau fixe (lundi 8h30–9h30)'}
 													>
 														<span
 															class="w-11 shrink-0 rounded-md bg-black/10 px-1 py-0.5 text-center font-mono text-[10.5px] font-semibold tabular-nums dark:bg-white/10"
@@ -1375,9 +1387,11 @@
 															{item.time}
 														</span>
 														<span class="min-w-0 flex-1">
-															<span class="block truncate font-semibold">📋 Réunion</span>
+															<span class="block truncate font-semibold"
+																>{estFormation ? '🎓 Formation' : '📋 Réunion'}</span
+															>
 															<span class="block truncate text-[10.5px] font-normal opacity-80">
-																{soustitreReunion}
+																{soustitreFixe}
 															</span>
 														</span>
 													</div>
@@ -1612,15 +1626,21 @@
 												>
 											</button>
 										{:else if item.kind === 'reunion'}
+											{@const estFormation = item.formation === true}
 											<div
 												data-static-chip
-												class={[chipMonth, REUNION_FIXED_SLOT].join(' ')}
-												title="Réunion — créneau fixe (lundi et vendredi 8h30–9h30)"
+												class={[
+													chipMonth,
+													estFormation ? EVENT_STYLE.formation : REUNION_FIXED_SLOT
+												].join(' ')}
+												title={estFormation
+													? 'Formation — créneau fixe (vendredi 8h30–9h30)'
+													: 'Réunion — créneau fixe (lundi 8h30–9h30)'}
 											>
 												<span class="hidden font-mono text-[10px] opacity-70 sm:block">08:30</span>
 												<span
 													class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap max-md:overflow-visible max-md:text-[9.5px] max-md:whitespace-normal"
-													>📋 Réunion</span
+													>{estFormation ? '🎓 Formation' : '📋 Réunion'}</span
 												>
 											</div>
 										{/if}

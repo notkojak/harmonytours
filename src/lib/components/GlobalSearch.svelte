@@ -207,8 +207,8 @@
 <div class="relative w-full" bind:this={conteneur}>
 	<div
 		class={[
-			'flex h-10 items-center gap-2.5 rounded-full px-4 transition-[box-shadow] focus-within:ring-2',
-			sombre ? 'bg-white/8 focus-within:ring-white/15' : 'bg-card2 focus-within:ring-ink/10'
+			'recherche-globale flex h-10 items-center gap-2.5 rounded-full px-4 transition-colors duration-150',
+			sombre ? 'bg-white/8 focus-within:bg-white/[0.14]' : 'bg-card2 focus-within:bg-glass-3'
 		].join(' ')}
 	>
 		<Search
@@ -305,3 +305,11 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* Le contour bleu global est remplacé par un léger changement de fond du champ. */
+	:global(.recherche-globale input:focus-visible) {
+		outline: none !important;
+		outline-offset: 0 !important;
+	}
+</style>

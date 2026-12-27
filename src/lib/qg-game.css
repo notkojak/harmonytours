@@ -1,0 +1,981 @@
+/* --------------------------------------------------------------------------
+   QG du chasseur — couche « jeu vidéo » compatible thème clair Harmony.
+   Cartes à cadre biseauté, rivets, barres d'énergie rayées, boutons à relief
+   et cadres de rareté colorés. S'adapte aussi au mode sombre.
+   -------------------------------------------------------------------------- */
+.qg-game-card {
+	--qg-accent: #2563eb;
+	position: relative;
+	border-radius: 24px;
+	border: 2px solid color-mix(in srgb, var(--qg-accent) 34%, #d8cfb8);
+	background: linear-gradient(155deg, #fffdf7 0%, #f8f2e5 100%);
+	box-shadow:
+		0 4px 0 color-mix(in srgb, var(--qg-accent) 20%, #c9bea5),
+		0 10px 22px rgba(64, 48, 20, 0.10);
+}
+.qg-game-card::before {
+	content: '';
+	position: absolute;
+	inset: 6px;
+	border-radius: 18px;
+	border: 1px solid color-mix(in srgb, var(--qg-accent) 18%, transparent);
+	pointer-events: none;
+	z-index: 0;
+}
+.qg-game-card::after {
+	content: '✦';
+	position: absolute;
+	top: 9px;
+	right: 13px;
+	color: color-mix(in srgb, var(--qg-accent) 65%, #b7791f);
+	font-size: 13px;
+	line-height: 1;
+	opacity: 0.65;
+	pointer-events: none;
+	z-index: 1;
+}
+.dark .qg-game-card {
+	border-color: color-mix(in srgb, var(--qg-accent) 48%, #3a3a4a);
+	background: linear-gradient(155deg, #1c1a26 0%, #14131c 100%);
+	box-shadow:
+		0 4px 0 color-mix(in srgb, var(--qg-accent) 28%, #0a0910),
+		0 10px 22px rgba(0, 0, 0, 0.35);
+}
+.qg-game-card > * {
+	position: relative;
+	z-index: 2;
+}
+
+.qg-quest-card {
+	--qg-accent: #7c3aed;
+	position: relative;
+	border-radius: 20px;
+	border: 2px solid color-mix(in srgb, var(--qg-accent) 30%, #d8cfb8);
+	background: linear-gradient(140deg, #fffdf7, color-mix(in srgb, var(--qg-accent) 5%, #f8f2e5));
+	box-shadow:
+		0 3px 0 color-mix(in srgb, var(--qg-accent) 18%, #cfc5ad),
+		0 6px 14px rgba(64, 48, 20, 0.07);
+	transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.qg-quest-card:hover {
+	transform: translateY(-1px);
+	box-shadow:
+		0 4px 0 color-mix(in srgb, var(--qg-accent) 22%, #cfc5ad),
+		0 9px 18px rgba(64, 48, 20, 0.11);
+}
+.dark .qg-quest-card {
+	border-color: color-mix(in srgb, var(--qg-accent) 45%, #363442);
+	background: linear-gradient(140deg, #1d1b27, color-mix(in srgb, var(--qg-accent) 12%, #15131c));
+	box-shadow: 0 3px 0 color-mix(in srgb, var(--qg-accent) 26%, #0b0a12);
+}
+
+.qg-rarity-card {
+	--qg-accent: #d4a017;
+	position: relative;
+	border-radius: 20px;
+	border: 2px solid color-mix(in srgb, var(--qg-accent) 42%, #d8cfb8);
+	background:
+		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--qg-accent) 11%, transparent), transparent 58%),
+		linear-gradient(155deg, #fffdf7 0%, #f7f1e4 100%);
+	box-shadow:
+		0 4px 0 color-mix(in srgb, var(--qg-accent) 24%, #c9bea5),
+		0 8px 18px color-mix(in srgb, var(--qg-accent) 10%, transparent);
+	transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.qg-rarity-card:hover {
+	transform: translateY(-2px);
+	box-shadow:
+		0 6px 0 color-mix(in srgb, var(--qg-accent) 30%, #c9bea5),
+		0 12px 24px color-mix(in srgb, var(--qg-accent) 18%, transparent);
+}
+.qg-rarity-card::before {
+	content: '';
+	position: absolute;
+	inset: 5px;
+	border-radius: 15px;
+	border: 1px solid color-mix(in srgb, var(--qg-accent) 16%, transparent);
+	pointer-events: none;
+}
+.dark .qg-rarity-card {
+	background:
+		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--qg-accent) 16%, transparent), transparent 58%),
+		linear-gradient(155deg, #1e1b28, #14121c);
+	border-color: color-mix(in srgb, var(--qg-accent) 50%, #363442);
+	box-shadow: 0 4px 0 color-mix(in srgb, var(--qg-accent) 28%, #0a0910);
+}
+
+.qg-progress {
+	height: 16px;
+	padding: 3px;
+	border-radius: 999px;
+	background: #e9e1cf;
+	border: 2px solid #d3c7ad;
+	box-shadow:
+		inset 0 2px 3px rgba(74, 55, 22, 0.16),
+		0 1px 0 rgba(255, 255, 255, 0.9);
+	overflow: hidden;
+}
+.dark .qg-progress {
+	background: #26232f;
+	border-color: #393548;
+	box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+.qg-progress > div {
+	height: 100%;
+	border-radius: 999px;
+	background-image:
+		repeating-linear-gradient(120deg, rgba(255, 255, 255, 0.32) 0 7px, transparent 7px 14px),
+		linear-gradient(90deg, color-mix(in srgb, var(--qg-accent, #2563eb) 60%, white), var(--qg-accent, #2563eb));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.qg-chunky-btn {
+	position: relative;
+	border-radius: 999px;
+	border: 1.5px solid #1a1a1d;
+	border-bottom-width: 4px;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.25),
+		0 3px 0 rgba(26, 26, 29, 0.18);
+	transition: transform 100ms ease, border-bottom-width 100ms ease;
+}
+.qg-chunky-btn:hover {
+	transform: translateY(-1px);
+}
+.qg-chunky-btn:active {
+	transform: translateY(2px);
+	border-bottom-width: 1.5px;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.qg-chunky-btn-gold {
+	border-color: #9a640c;
+	background: linear-gradient(180deg, #fff1a8 0%, #f6c453 55%, #e3a927 100%);
+	color: #3b2503;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.75),
+		0 3px 0 #9a640c,
+		0 6px 12px rgba(183, 121, 31, 0.22);
+}
+.qg-chunky-btn-gold:active {
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 0 #9a640c;
+}
+
+.qg-tab-btn {
+	border-radius: 999px;
+	border: 1.5px solid transparent;
+	transition: all 130ms ease;
+}
+.qg-tab-active {
+	background: linear-gradient(180deg, #fff5bd 0%, #f6c453 60%, #e8ac2e 100%);
+	color: #3b2503 !important;
+	border-color: #a56a0f;
+	border-bottom-width: 3px;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.8),
+		0 2px 0 #a56a0f;
+}
+.qg-tab-idle:hover {
+	background: color-mix(in srgb, var(--card2) 55%, #f6c453);
+}
+
+.qg-ribbon-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 9px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in srgb, var(--qg-accent, #b7791f) 45%, #d8cfb8);
+	background: linear-gradient(180deg, #fffdf5, color-mix(in srgb, var(--qg-accent, #b7791f) 10%, #fffaf0));
+	font-size: 9.5px;
+	font-weight: 900;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: color-mix(in srgb, var(--qg-accent, #b7791f) 82%, #3b2503);
+	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 0 color-mix(in srgb, var(--qg-accent, #b7791f) 16%, transparent);
+}
+.dark .qg-ribbon-label {
+	background: color-mix(in srgb, var(--qg-accent, #b7791f) 16%, #1c1a26);
+	color: color-mix(in srgb, var(--qg-accent, #b7791f) 55%, white);
+	border-color: color-mix(in srgb, var(--qg-accent, #b7791f) 40%, #363442);
+}
+
+.qg-coin-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 9px;
+	border-radius: 999px;
+	border: 1.5px solid #d6a32a;
+	background: linear-gradient(180deg, #fffbe6, #ffedb0);
+	color: #8a5a08;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 #c18a19;
+}
+.dark .qg-coin-pill {
+	background: linear-gradient(180deg, #3b3017, #2a210f);
+	color: #f6c453;
+	border-color: #7c5a1c;
+}
+
+.qg-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 9px;
+	border-radius: 999px;
+	border: 1.5px solid color-mix(in srgb, var(--qg-accent, #2563eb) 40%, #d8cfb8);
+	background: color-mix(in srgb, var(--qg-accent, #2563eb) 9%, #fffdf7);
+	color: color-mix(in srgb, var(--qg-accent, #2563eb) 85%, #1f2933);
+	font-size: 9.5px;
+	font-weight: 900;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+.dark .qg-status-pill {
+	background: color-mix(in srgb, var(--qg-accent, #2563eb) 18%, #1c1a26);
+	color: color-mix(in srgb, var(--qg-accent, #2563eb) 55%, white);
+}
+
+.qg-rule-chip {
+	border-radius: 12px;
+	border: 1.5px solid color-mix(in srgb, var(--qg-accent, #5eead4) 42%, #d8cfb8);
+	background: linear-gradient(135deg, color-mix(in srgb, var(--qg-accent, #5eead4) 9%, #fffdf7), #fffdf7);
+	box-shadow: 0 2px 0 color-mix(in srgb, var(--qg-accent, #5eead4) 18%, #d8cfb8);
+	font-weight: 700;
+}
+.dark .qg-rule-chip {
+	background: linear-gradient(135deg, color-mix(in srgb, var(--qg-accent, #5eead4) 14%, #1d1b27), #17151f);
+	box-shadow: 0 2px 0 color-mix(in srgb, var(--qg-accent, #5eead4) 22%, #0b0a12);
+}
+
+/* --------------------------------------------------------------------------
+   Mode « QG mobile » : cartes sombres bleu nuit / violet, accents colorés,
+   contrastes renforcés (texte ivoire, secondaire lavande clair, bordures
+   lisibles). Appliqué aux cartes du QG et du récap Accueil.
+   -------------------------------------------------------------------------- */
+.qg-game-card {
+	--qg-accent: #f6c453;
+	color: #fbf8ff;
+	border: 2px solid color-mix(in srgb, var(--qg-accent) 66%, #6d66a0) !important;
+	background: linear-gradient(150deg, #15142f 0%, #241d4e 58%, color-mix(in srgb, #30225f 74%, var(--qg-accent))) !important;
+	box-shadow:
+		0 5px 0 color-mix(in srgb, var(--qg-accent) 26%, #090a18),
+		0 12px 26px rgba(11, 10, 32, 0.38) !important;
+}
+.qg-game-card::before {
+	border-color: color-mix(in srgb, var(--qg-accent) 30%, transparent) !important;
+}
+.qg-game-card::after {
+	color: var(--qg-accent) !important;
+	opacity: 0.85 !important;
+}
+.qg-quest-card {
+	--qg-accent: #7c3aed;
+	color: #fbf8ff;
+	border: 2px solid color-mix(in srgb, var(--qg-accent) 54%, #68609a) !important;
+	background: linear-gradient(145deg, #1a1835 0%, #262050 100%) !important;
+	box-shadow:
+		0 4px 0 color-mix(in srgb, var(--qg-accent) 30%, #090a18),
+		0 8px 18px rgba(11, 10, 32, 0.28) !important;
+}
+.qg-rarity-card {
+	--qg-accent: #f5c84b;
+	color: #fbf8ff;
+	border: 2px solid color-mix(in srgb, var(--qg-accent) 62%, #68609a) !important;
+	background:
+		radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--qg-accent) 22%, transparent), transparent 60%),
+		linear-gradient(155deg, #1b1838 0%, #262052 100%) !important;
+	box-shadow:
+		0 5px 0 color-mix(in srgb, var(--qg-accent) 34%, #090a18),
+		0 10px 22px color-mix(in srgb, var(--qg-accent) 20%, rgba(11, 10, 32, 0.35)) !important;
+}
+.qg-rarity-card::before {
+	border-color: color-mix(in srgb, var(--qg-accent) 24%, transparent) !important;
+}
+
+/* Contraste des textes et surfaces à l'intérieur des cartes sombres. */
+.qg-game-card .text-foreground,
+.qg-quest-card .text-foreground,
+.qg-rarity-card .text-foreground,
+.qg-game-card h1,
+.qg-game-card h2,
+.qg-game-card h3,
+.qg-quest-card h3,
+.qg-rarity-card h3 {
+	color: #fffdf7 !important;
+}
+.qg-game-card .text-muted-foreground,
+.qg-quest-card .text-muted-foreground,
+.qg-rarity-card .text-muted-foreground {
+	color: #d9d3f3 !important;
+}
+.qg-game-card [class*='text-slate-'],
+.qg-quest-card [class*='text-slate-'],
+.qg-rarity-card [class*='text-slate-'] {
+	color: #e4def8 !important;
+}
+.qg-game-card [class*='bg-card2'],
+.qg-game-card [class*='bg-card '],
+.qg-quest-card [class*='bg-card2'],
+.qg-rarity-card [class*='bg-card2'] {
+	background-color: rgba(8, 9, 26, 0.46) !important;
+}
+.qg-game-card [class*='border-line'],
+.qg-quest-card [class*='border-line'],
+.qg-rarity-card [class*='border-line'] {
+	border-color: rgba(228, 222, 248, 0.18) !important;
+}
+.qg-game-card .text-brand,
+.qg-quest-card .text-brand,
+.qg-rarity-card .text-brand {
+	color: var(--qg-accent) !important;
+}
+.qg-game-card .text-amber-50,
+.qg-quest-card .text-amber-50,
+.qg-rarity-card .text-amber-50 {
+	color: #fffdf7 !important;
+}
+
+.qg-hud-tabs {
+	background: #14132b !important;
+	border: 1.5px solid color-mix(in srgb, #f6c453 32%, #3a3760) !important;
+	box-shadow: 0 3px 0 #090a18, 0 6px 14px rgba(11, 10, 32, 0.22);
+}
+.qg-hud-tabs button:not(.qg-tab-active) {
+	color: #ddd7f5 !important;
+}
+.qg-hud-tabs button:not(.qg-tab-active):hover {
+	color: #fff4c2 !important;
+	background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.qg-progress {
+	background: #0a0c1f !important;
+	border: 2px solid rgba(255, 255, 255, 0.18) !important;
+	box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55) !important;
+}
+
+.qg-rule-chip {
+	background: linear-gradient(135deg, color-mix(in srgb, var(--qg-accent) 20%, #211b47), #17142f) !important;
+	border-color: color-mix(in srgb, var(--qg-accent) 58%, #615a91) !important;
+	color: #fffdf7 !important;
+	box-shadow: 0 2px 0 color-mix(in srgb, var(--qg-accent) 24%, #090a18) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Version web « extérieur » : FLAT DESIGN Harmony.
+   Les pins restent les badges mobiles, mais les cartes redeviennent plates :
+   pas de dégradés, pas de reliefs 3D, bordures fines et surfaces unies.
+   -------------------------------------------------------------------------- */
+.qg-game-card,
+.qg-quest-card,
+.qg-rarity-card {
+	color: var(--foreground) !important;
+	border: 1px solid var(--line) !important;
+	background: var(--card) !important;
+	box-shadow: none !important;
+	transform: none !important;
+	transition: border-color 140ms ease !important;
+}
+.qg-game-card::before,
+.qg-game-card::after,
+.qg-quest-card::before,
+.qg-quest-card::after,
+.qg-rarity-card::before,
+.qg-rarity-card::after {
+	content: none !important;
+	display: none !important;
+}
+.qg-quest-card:hover,
+.qg-rarity-card:hover {
+	transform: none !important;
+	box-shadow: none !important;
+	border-color: color-mix(in srgb, var(--qg-accent) 45%, var(--line)) !important;
+}
+.qg-game-card .text-foreground,
+.qg-quest-card .text-foreground,
+.qg-rarity-card .text-foreground,
+.qg-game-card h1,
+.qg-game-card h2,
+.qg-game-card h3,
+.qg-quest-card h3,
+.qg-rarity-card h3 {
+	color: var(--foreground) !important;
+}
+.qg-game-card .text-muted-foreground,
+.qg-quest-card .text-muted-foreground,
+.qg-rarity-card .text-muted-foreground {
+	color: var(--muted-foreground) !important;
+}
+.qg-game-card [class*='text-slate-'],
+.qg-quest-card [class*='text-slate-'],
+.qg-rarity-card [class*='text-slate-'] {
+	color: var(--muted-foreground) !important;
+}
+.qg-game-card [class*='bg-card2'],
+.qg-game-card [class*='bg-card '],
+.qg-quest-card [class*='bg-card2'],
+.qg-rarity-card [class*='bg-card2'] {
+	background-color: var(--card2) !important;
+}
+.qg-game-card [class*='border-line'],
+.qg-quest-card [class*='border-line'],
+.qg-rarity-card [class*='border-line'] {
+	border-color: var(--line) !important;
+}
+.qg-game-card .text-brand,
+.qg-quest-card .text-brand,
+.qg-rarity-card .text-brand {
+	color: var(--brand) !important;
+}
+.qg-game-card .text-amber-50,
+.qg-quest-card .text-amber-50,
+.qg-rarity-card .text-amber-50 {
+	color: var(--foreground) !important;
+}
+
+.qg-hud-tabs {
+	background: var(--card2) !important;
+	border: none !important;
+	box-shadow: none !important;
+}
+.qg-hud-tabs button:not(.qg-tab-active) {
+	color: var(--muted-foreground) !important;
+}
+.qg-hud-tabs button:not(.qg-tab-active):hover {
+	color: var(--foreground) !important;
+	background: color-mix(in srgb, var(--foreground) 6%, transparent) !important;
+}
+.qg-tab-btn {
+	border: none !important;
+	border-radius: 999px;
+}
+.qg-tab-active {
+	background: var(--foreground) !important;
+	color: var(--background) !important;
+	border: none !important;
+	box-shadow: none !important;
+}
+.qg-progress {
+	height: 8px !important;
+	padding: 0 !important;
+	background: var(--card2) !important;
+	border: none !important;
+	box-shadow: none !important;
+}
+.qg-progress > div {
+	background: var(--qg-accent, var(--brand)) !important;
+	background-image: none !important;
+	box-shadow: none !important;
+}
+.qg-chunky-btn {
+	border: none !important;
+	border-radius: 999px;
+	box-shadow: none !important;
+	transform: none !important;
+	transition: opacity 140ms ease !important;
+}
+.qg-chunky-btn:hover {
+	transform: none !important;
+	opacity: 0.9;
+}
+.qg-chunky-btn:active {
+	transform: none !important;
+	box-shadow: none !important;
+}
+.qg-chunky-btn-gold {
+	background: var(--foreground) !important;
+	color: var(--background) !important;
+	box-shadow: none !important;
+}
+.qg-rule-chip {
+	background: var(--card2) !important;
+	border: 1px solid var(--line) !important;
+	box-shadow: none !important;
+	color: var(--foreground) !important;
+}
+.qg-coin-pill {
+	background: var(--card2) !important;
+	border: 1px solid var(--line) !important;
+	color: var(--foreground) !important;
+	box-shadow: none !important;
+}
+.qg-status-pill {
+	background: var(--card2) !important;
+	border: 1px solid var(--line) !important;
+	box-shadow: none !important;
+}
+
+
+/* Boutons et onglets : coins moins arrondis + léger dégradé maîtrisé,
+   sans le bleu clair criard du bouton « Nouveau contact ». */
+.btn-subtle {
+	border-radius: 12px !important;
+	border: 1px solid color-mix(in srgb, var(--primary) 58%, #0f172a) !important;
+	color: var(--primary-foreground) !important;
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--primary) 90%, white) 0%,
+		var(--primary) 48%,
+		color-mix(in srgb, var(--primary) 84%, black) 100%
+	) !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.16),
+		0 1px 2px rgba(15, 23, 42, 0.10) !important;
+	transition: filter 120ms ease, transform 100ms ease !important;
+}
+.btn-subtle:hover {
+	filter: brightness(1.04);
+}
+.btn-subtle:active {
+	transform: translateY(1px);
+}
+.dark .btn-subtle {
+	background: linear-gradient(180deg, #3b4352 0%, #272c38 100%) !important;
+	border-color: #4b566b !important;
+	color: #f5f5f7 !important;
+}
+
+.tab-subtle {
+	border-radius: 8px !important;
+}
+.tab-subtle[data-state='active'] {
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--primary) 90%, white) 0%,
+		var(--primary) 50%,
+		color-mix(in srgb, var(--primary) 84%, black) 100%
+	) !important;
+	color: var(--primary-foreground) !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.16),
+		0 1px 2px rgba(15, 23, 42, 0.10) !important;
+}
+.dark .tab-subtle[data-state='active'] {
+	background: linear-gradient(180deg, #3b4352 0%, #272c38 100%) !important;
+	color: #f5f5f7 !important;
+}
+
+/* Raccourcis/onglets du QG : même traitement discret, moins ronds. */
+.qg-hud-tabs {
+	border-radius: 12px !important;
+}
+.qg-tab-btn {
+	border-radius: 8px !important;
+}
+.qg-tab-active {
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--primary) 90%, white) 0%,
+		var(--primary) 50%,
+		color-mix(in srgb, var(--primary) 84%, black) 100%
+	) !important;
+	color: var(--primary-foreground) !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.16),
+		0 1px 2px rgba(15, 23, 42, 0.10) !important;
+}
+.dark .qg-tab-active {
+	background: linear-gradient(180deg, #3b4352 0%, #272c38 100%) !important;
+	color: #f5f5f7 !important;
+}
+.qg-chunky-btn {
+	border-radius: 10px !important;
+}
+
+/* Nouveau contact (sidebar) : fond anthracite en dégradé léger, garanti même
+   si les utilitaires de dégradé Tailwind ne sont pas générés. */
+.sidebar-new-contact {
+	border-radius: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	background: linear-gradient(180deg, #30323b 0%, #1c1e25 48%, #111216 100%);
+	color: #ffffff;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.13),
+		0 1px 2px rgba(0, 0, 0, 0.28);
+	transition: filter 120ms ease, transform 100ms ease;
+}
+.sidebar-new-contact:hover {
+	filter: brightness(1.12);
+}
+.sidebar-new-contact:active {
+	transform: translateY(1px);
+}
+
+/* Encore un cran moins arrondi. */
+.btn-subtle {
+	border-radius: 8px !important;
+}
+.tab-subtle {
+	border-radius: 6px !important;
+}
+.qg-hud-tabs {
+	border-radius: 10px !important;
+}
+.qg-tab-btn {
+	border-radius: 6px !important;
+}
+.qg-chunky-btn {
+	border-radius: 8px !important;
+}
+
+/* Retour à des coins plus généreusement arrondis. */
+.btn-subtle {
+	border-radius: 16px !important;
+}
+.tab-subtle {
+	border-radius: 12px !important;
+}
+.qg-hud-tabs {
+	border-radius: 16px !important;
+}
+.qg-tab-btn {
+	border-radius: 11px !important;
+}
+.qg-chunky-btn {
+	border-radius: 14px !important;
+}
+
+/* Nouveau contact : même corps bombé bleu que le pin de Pierre Torres
+   (#2563EB) avec médaillon blanc en relief autour de l'icône. */
+.sidebar-new-contact {
+	border-radius: 16px;
+	border: 1.5px solid #1d4db7;
+	background: linear-gradient(135deg, #739bf2 0%, #3f7bf0 38%, #2563eb 68%, #1d4db7 100%);
+	color: #ffffff;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.42),
+		inset 0 -2px 0 rgba(29, 77, 183, 0.40),
+		0 2px 4px rgba(15, 23, 42, 0.24);
+	text-shadow: 0 1px 1px rgba(13, 35, 95, 0.35);
+	transition: filter 120ms ease, transform 100ms ease;
+}
+.sidebar-new-contact:hover {
+	filter: brightness(1.07) saturate(1.04);
+}
+.sidebar-new-contact:active {
+	transform: translateY(1px);
+}
+.sidebar-contact-medallion {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	background: radial-gradient(circle at 35% 32%, #ffffff 0%, #ffffff 55%, #f2f4f8 100%);
+	color: #1d4ed8;
+	box-shadow:
+		inset 0 -2px 4px rgba(15, 23, 42, 0.12),
+		0 1px 2px rgba(15, 23, 42, 0.18);
+	text-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   SYSTÈME DE BOUTONS UNIFIÉ — inspiré de la hiérarchie ThinkUI/Quillstack :
+   un primaire neutre encre avec léger dégradé, un secondaire clair à filet,
+   des coins modérés et des états hover/active discrets. Même langage pour
+   les boutons principaux, les onglets, la sidebar et le QG.
+   -------------------------------------------------------------------------- */
+.ui-btn,
+.btn-subtle {
+	border-radius: 10px !important;
+	border: 1px solid #111216 !important;
+	color: #ffffff !important;
+	background: linear-gradient(180deg, #383941 0%, #24252b 48%, #17181c 100%) !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.13),
+		0 1px 2px rgba(0, 0, 0, 0.16) !important;
+	text-shadow: none !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.035em !important;
+	transition: filter 120ms ease, transform 100ms ease !important;
+}
+.ui-btn:hover,
+.btn-subtle:hover {
+	filter: brightness(1.10);
+}
+.ui-btn:active,
+.btn-subtle:active {
+	transform: translateY(1px);
+	filter: brightness(0.96);
+}
+.ui-btn:disabled,
+.btn-subtle:disabled {
+	filter: none;
+	opacity: 0.48;
+}
+.dark .ui-btn,
+.dark .btn-subtle {
+	background: linear-gradient(180deg, #f6f6f8 0%, #e4e4e9 55%, #d2d2d9 100%) !important;
+	border-color: #ffffff !important;
+	color: #111216 !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.7),
+		0 1px 2px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Onglets : même langage neutre, coins modérés. */
+.tab-subtle,
+.qg-tab-btn {
+	border-radius: 7px !important;
+}
+.tab-subtle[data-state='active'],
+.tab-subtle[data-state='active'],
+.qg-tab-active {
+	background: linear-gradient(180deg, #383941 0%, #24252b 48%, #17181c 100%) !important;
+	color: #ffffff !important;
+	border: none !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.13),
+		0 1px 2px rgba(0, 0, 0, 0.16) !important;
+}
+.dark .tab-subtle[data-state='active'],
+.dark .qg-tab-active {
+	background: linear-gradient(180deg, #f6f6f8 0%, #e4e4e9 55%, #d2d2d9 100%) !important;
+	color: #111216 !important;
+}
+.qg-hud-tabs {
+	border-radius: 12px !important;
+}
+
+/* Bouton « Nouveau contact » sidebar : bouton primaire standard, sans bleu
+   clair ni médaillon spécifique. */
+.sidebar-new-contact {
+	border-radius: 10px !important;
+	border: 1px solid #111216 !important;
+	background: linear-gradient(180deg, #383941 0%, #24252b 48%, #17181c 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.13),
+		0 1px 2px rgba(0, 0, 0, 0.16) !important;
+	text-shadow: none !important;
+	transition: filter 120ms ease, transform 100ms ease !important;
+}
+.sidebar-new-contact:hover {
+	filter: brightness(1.10);
+}
+.sidebar-new-contact:active {
+	transform: translateY(1px);
+	filter: brightness(0.96);
+}
+.dark .sidebar-new-contact {
+	background: linear-gradient(180deg, #f6f6f8 0%, #e4e4e9 55%, #d2d2d9 100%) !important;
+	border-color: #ffffff !important;
+	color: #111216 !important;
+}
+
+/* Actions du QG (Débloquer, Proposer, Ouvrir le QG…) : même bouton primaire. */
+.qg-chunky-btn {
+	border-radius: 10px !important;
+}
+.qg-chunky-btn:not(:disabled),
+.qg-chunky-btn-gold:not(:disabled) {
+	border: 1px solid #111216 !important;
+	background: linear-gradient(180deg, #383941 0%, #24252b 48%, #17181c 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.13),
+		0 1px 2px rgba(0, 0, 0, 0.16) !important;
+	text-shadow: none !important;
+}
+.qg-chunky-btn:not(:disabled):hover {
+	filter: brightness(1.10);
+}
+.dark .qg-chunky-btn:not(:disabled),
+.dark .qg-chunky-btn-gold:not(:disabled) {
+	background: linear-gradient(180deg, #f6f6f8 0%, #e4e4e9 55%, #d2d2d9 100%) !important;
+	border-color: #ffffff !important;
+	color: #111216 !important;
+}
+.qg-chunky-btn:disabled {
+	border: 1px solid var(--line) !important;
+	background: var(--card2) !important;
+	color: var(--muted-foreground) !important;
+	box-shadow: none !important;
+}
+
+/* Coins plus arrondis pour l'ensemble du système de boutons. */
+.ui-btn,
+.btn-subtle,
+.sidebar-new-contact {
+	border-radius: 14px !important;
+}
+.tab-subtle,
+.qg-tab-btn {
+	border-radius: 10px !important;
+}
+.qg-hud-tabs {
+	border-radius: 14px !important;
+}
+.qg-chunky-btn {
+	border-radius: 14px !important;
+}
+
+/* Nouveau contact : bouton principal coloré (bleu de marque, pas de bleu clair). */
+.sidebar-new-contact,
+.dark .sidebar-new-contact {
+	border-radius: 14px !important;
+	border: 1px solid #1d4ed8 !important;
+	background: linear-gradient(180deg, #3b82f6 0%, #2563eb 52%, #1d4ed8 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 1px 2px rgba(15, 23, 42, 0.18) !important;
+	text-shadow: none !important;
+}
+.sidebar-new-contact:hover,
+.dark .sidebar-new-contact:hover {
+	filter: brightness(1.08) saturate(1.03);
+}
+
+/* Actions principales colorées (même famille que Nouveau contact). */
+.btn-brand-color,
+.dark .btn-brand-color {
+	border-radius: 14px !important;
+	border: 1px solid #1d4ed8 !important;
+	background: linear-gradient(180deg, #3b82f6 0%, #2563eb 52%, #1d4ed8 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 1px 2px rgba(15, 23, 42, 0.18) !important;
+	text-shadow: none !important;
+}
+.btn-brand-color:hover,
+.dark .btn-brand-color:hover {
+	filter: brightness(1.08) saturate(1.03);
+}
+
+/* Variantes secondaires douces et plates : fond gris, texte lisible. */
+.ui-btn-soft {
+	border-radius: 14px !important;
+	border: 1px solid var(--line) !important;
+	background: var(--card2) !important;
+	color: var(--foreground) !important;
+	box-shadow: none !important;
+	text-shadow: none !important;
+	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease !important;
+}
+.ui-btn-soft:hover {
+	background: color-mix(in srgb, var(--card2) 82%, var(--foreground) 5%) !important;
+	border-color: var(--line-strong, var(--line)) !important;
+	color: var(--foreground) !important;
+	filter: none !important;
+}
+.ui-btn-soft:active {
+	transform: translateY(1px);
+	filter: none !important;
+}
+.ui-btn-soft-danger {
+	color: #b91c1c !important;
+}
+.dark .ui-btn-soft-danger {
+	color: #fca5a5 !important;
+}
+
+/* Barre d'onglets claire et lisible sur le classement de l'accueil. */
+.qg-period-tabs {
+	background: var(--card2) !important;
+	border: 1px solid var(--line) !important;
+	border-radius: 12px !important;
+	padding: 4px !important;
+}
+.qg-period-tabs button:not(.qg-tab-active) {
+	color: color-mix(in srgb, var(--foreground) 72%, transparent) !important;
+	background: transparent !important;
+}
+.qg-period-tabs button:not(.qg-tab-active):hover {
+	color: var(--foreground) !important;
+	background: color-mix(in srgb, var(--foreground) 7%, transparent) !important;
+}
+.qg-period-tabs button.qg-tab-active {
+	background: linear-gradient(180deg, #383941 0%, #24252b 48%, #17181c 100%) !important;
+	color: #ffffff !important;
+}
+.dark .qg-period-tabs button.qg-tab-active {
+	background: linear-gradient(180deg, #f6f6f8 0%, #e4e4e9 55%, #d2d2d9 100%) !important;
+	color: #111216 !important;
+}
+
+/* Icône Hunter en haut à gauche : fond noir en forme d'icône applicative
+   avec le badge bleu du profil à l'intérieur. */
+.hunter-icon-tile {
+	display: grid;
+	place-items: center;
+	width: 46px;
+	height: 46px;
+	flex-shrink: 0;
+	border-radius: 13px;
+	background: #0b0b0c;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.14),
+		0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+/* Survol des onglets du QG : gris neutre discret, pas de doré. */
+.qg-tab-idle:hover {
+	background: color-mix(in srgb, var(--foreground) 7%, transparent) !important;
+	color: var(--foreground) !important;
+}
+
+/* Page Trame : onglets actifs colorés (bleu de marque, violet GMS, ambre PAP). */
+.books-tab-active {
+	border: 1px solid #1d4ed8 !important;
+	background: linear-gradient(180deg, #3b82f6 0%, #2563eb 52%, #1d4ed8 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 1px 2px rgba(15, 23, 42, 0.18) !important;
+}
+.books-mode-gms {
+	border: 1px solid #6d28d9 !important;
+	background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 52%, #5b21b6 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 1px 2px rgba(15, 23, 42, 0.18) !important;
+}
+.books-mode-pap {
+	border: 1px solid #b45309 !important;
+	background: linear-gradient(180deg, #f59e0b 0%, #d97706 52%, #92400e 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 1px 2px rgba(15, 23, 42, 0.18) !important;
+}
+.books-step-active {
+	border-color: #93c5fd !important;
+	background: color-mix(in srgb, #2563eb 12%, var(--card)) !important;
+	color: #1d4ed8 !important;
+}
+.dark .books-step-active {
+	border-color: #3b82f6 !important;
+	background: color-mix(in srgb, #3b82f6 20%, var(--card)) !important;
+	color: #93c5fd !important;
+}
+
+/* Barre d'onglets de la page Territoire / Campagnes : même thème segmenté
+   que le reste de l'app, avec fond sombre explicite pour un contraste garanti. */
+.territoire-tab-active {
+	border: 1px solid #111216 !important;
+	border-radius: 8px !important;
+	background-color: #1f2026 !important;
+	background-image: linear-gradient(180deg, #383941 0%, #24252b 48%, #17181c 100%) !important;
+	color: #ffffff !important;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.13),
+		0 1px 2px rgba(0, 0, 0, 0.16) !important;
+}
+.territoire-tab-active * {
+	color: #ffffff !important;
+}
+.territoire-tab-idle {
+	border: 1px solid transparent !important;
+	border-radius: 8px !important;
+	color: color-mix(in srgb, var(--foreground) 68%, transparent) !important;
+}
+.territoire-tab-idle:hover {
+	background: var(--card) !important;
+	color: var(--foreground) !important;
+}

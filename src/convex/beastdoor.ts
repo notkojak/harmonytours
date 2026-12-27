@@ -6,6 +6,8 @@ import { api, internal } from './_generated/api';
 import { getCurrentUser } from './permissions';
 import { isUserInScope, visibleAgencyIds } from './access';
 import type { Doc, Id } from './_generated/dataModel';
+import { verifierCampagnesConquises } from './campagnes';
+import { attribuerQgPourGms, attribuerQgPourStatut, revoquerQgPourPorte } from './qg';
 
 // Endpoint public de synchronisation BeastDoor : avec `lastSyncAt: 0` il renvoie
 // `serverChanges` = toutes les tables (portes, visites, RDV, stats), sans clé.
@@ -593,6 +595,30 @@ export const upsertBeastdoorChange = mutation({
 			const updatedAt = Math.max(num(cleaned.updated_at) ?? 0, Date.now());
 			if (existing) {
 				await db.patch(existing._id, { deletedAt, updatedAt });
+				// Supprimer un point sur la carte BeastDoor retire aussi les
+				// sonnages de campagne qui lui sont rattachés : sinon la maison
+				// resterait comptée « sonnée » dans la conquête.
+				if (entityType === 'doorAddresses') {
+					await supprimerSonnagesCampagneDePorte(db, existing, deletedAt, updatedAt);
+				}
+				// QG : supprimer une porte ou une sonnerie annule ses XP et crédits.
+				if (entityType === 'doorAddresses' || entityType === 'doorVisits') {
+					try {
+						const porteId =
+							entityType === 'doorAddresses'
+								? String(existing.id ?? entityId)
+								: (str((existing as any).addressId) ?? str(cleaned.addressId) ?? entityId);
+						await revoquerQgPourPorte(ctx, {
+							doorId: porteId,
+							label:
+								entityType === 'doorAddresses'
+									? 'Porte supprimée : gains annulés'
+									: 'Sonnerie supprimée : gains annulés'
+						});
+					} catch {
+						// La révocation sera retentée à la prochaine synchronisation.
+					}
+				}
 			}
 			return;
 		}
@@ -650,6 +676,86 @@ export const upsertBeastdoorChange = mutation({
 			}
 			await db.insert(table, doc as any);
 		}
+		// Suppression reçue sous forme d'upsert (deletedAt dans le payload).
+		if ((entityType === 'doorAddresses' || entityType === 'doorVisits') && doc.deletedAt) {
+			try {
+				const porteId =
+					entityType === 'doorAddresses' ? entityId : (str(doc.addressId) ?? entityId);
+				await revoquerQgPourPorte(ctx, { doorId: porteId });
+			} catch {
+				// ignoré
+			}
+		}
+		// QG du chasseur : XP et crédits attribués côté serveur uniquement quand
+		// la porte est créée ou que son statut change réellement. Une simple
+		// resynchronisation d'une porte historique (même statut) ne doit jamais
+		// créditer rétroactivement de l'XP : c'est cette garde qui empêchait les
+		// files de synchronisation de faire monter le compteur en continu.
+		const statutAvant = existing ? str((existing as any).status) : null;
+		const statutApres = str(doc.status);
+		const statutModifie = !existing || statutAvant !== statutApres;
+		if (
+			(entityType === 'doorAddresses' || entityType === 'doorVisits') &&
+			!doc.deletedAt &&
+			statutModifie
+		) {
+			try {
+				const porteId =
+					entityType === 'doorAddresses' ? entityId : (str(doc.addressId) ?? entityId);
+				await attribuerQgPourStatut(ctx, {
+					userId: (doc.userId as any) ?? userId,
+					agencyId: doc.agencyId ?? agencyId,
+					doorId: porteId,
+					status: statutApres
+				});
+			} catch {
+				// Le gain sera retenté à la prochaine modification de la porte.
+			}
+		}
+		// QG — GMS : chaque question, contact ou RDV nouvellement compté rapporte
+		// les mêmes XP/crédits que sur une porte.
+		if (entityType === 'gmsDailyStats' && !doc.deletedAt) {
+			try {
+				const dateGms = str(doc.date) ?? statDate;
+				for (const champ of ['question', 'contact', 'rdv'] as const) {
+					const avant = existing ? Number((existing as any)[champ] ?? 0) : 0;
+					const apres = Number((doc as any)[champ] ?? 0);
+					if (apres !== avant) {
+						await attribuerQgPourGms(ctx, {
+							userId: (doc.userId as any) ?? userId,
+							agencyId: doc.agencyId ?? agencyId,
+							date: dateGms,
+							champ,
+							avant,
+							apres
+						});
+					}
+				}
+			} catch {
+				// Les gains GMS seront retentés à la prochaine synchronisation.
+			}
+		}
+		// Dès qu'une porte passe dans un statut d'exploration, on vérifie si la
+		// campagne vient d'être totalement explorée (passage en Territoire acquis).
+		if (
+			(entityType === 'doorAddresses' || entityType === 'doorVisits') &&
+			!doc.deletedAt &&
+			[
+				'explore',
+				'refus',
+				'question_posee',
+				'refus_question',
+				'question',
+				'rdv',
+				'contact'
+			].includes(String(doc.status ?? ''))
+		) {
+			try {
+				await verifierCampagnesConquises(ctx, doc.agencyId ?? agencyId);
+			} catch {
+				// La conquête sera revérifiée au prochain passage en statut exploré.
+			}
+		}
 	}
 });
 
@@ -675,6 +781,75 @@ async function doorHasRdv(db: any, addressId: string): Promise<boolean> {
 		.take(8);
 	const activeRdvVisit = (visits as { deletedAt?: number }[]).some((v) => !v.deletedAt);
 	return Boolean(doorRdv || activeAppointment || activeRdvVisit);
+}
+
+/** Distance en mètres entre deux points WGS84 (rayon terrestre moyen). */
+function distanceMetres(latA: number, lonA: number, latB: number, lonB: number): number {
+	const r = 6371000;
+	const dLat = ((latB - latA) * Math.PI) / 180;
+	const dLon = ((lonB - lonA) * Math.PI) / 180;
+	const a =
+		Math.sin(dLat / 2) ** 2 +
+		Math.cos((latA * Math.PI) / 180) * Math.cos((latB * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+	return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+const RAYON_SONNAGE_METRES = 25;
+
+/**
+ * Retire les sonnages de campagne liés à une porte supprimée.
+ *
+ * Les nouveaux sonnages portent `addressId` : correspondance directe. Les
+ * anciens sonnages (envoyés avant l'ajout de ce champ) sont retrouvés par
+ * utilisateur + maison de campagne à moins de 25 m + horodatage proche de la
+ * création de la porte (même si son statut a changé depuis). Idempotent : un
+ * sonnage déjà supprimé est ignoré.
+ */
+async function supprimerSonnagesCampagneDePorte(
+	db: any,
+	porte: any,
+	deletedAt: number,
+	updatedAt: number
+): Promise<void> {
+	const porteId = str(porte.id);
+	if (porteId) {
+		const lies = (await db
+			.query('campagneSonnages')
+			.withIndex('by_address', (q: any) => q.eq('addressId', porteId))
+			.collect()) as any[];
+		for (const ring of lies) {
+			if (ring.deletedAt) continue;
+			await db.patch(ring._id, { deletedAt, updatedAt });
+		}
+	}
+	const lat = num(porte.latitude);
+	const lon = num(porte.longitude);
+	const userId = porte.userId;
+	if (lat === undefined || lon === undefined || !userId) return;
+	const rings = (await db
+		.query('campagneSonnages')
+		.withIndex('by_user', (q: any) => q.eq('userId', userId))
+		.collect()) as any[];
+	const porteAt = num(porte.createdAt) ?? 0;
+	for (const ring of rings) {
+		if (ring.deletedAt || ring.addressId) continue;
+		const ringAt = num(ring.rungAt) ?? num(ring.createdAt) ?? 0;
+		if (porteAt && Math.abs(ringAt - porteAt) > 5 * 60 * 1000) continue;
+		const house = await db
+			.query('campagneMaisons')
+			.withIndex('by_campaign_key', (q: any) =>
+				q.eq('campaignId', ring.campaignId).eq('houseKey', ring.houseKey)
+			)
+			.first();
+		if (!house) continue;
+		if (
+			distanceMetres(lat, lon, Number(house.latitude), Number(house.longitude)) >
+			RAYON_SONNAGE_METRES
+		) {
+			continue;
+		}
+		await db.patch(ring._id, { deletedAt, updatedAt });
+	}
 }
 
 // Statuts « rétrogrades » qu'on n'autorise pas à poser sur une porte qui a
@@ -747,13 +922,18 @@ export const listBeastdoorChanges = query({
 				.filter((d) => (num(d.updatedAt) ?? 0) >= lastSyncAt)
 				.map((d) => toSnake(d));
 		}
-		// Campagnes de conquête assignées à ce commercial : snapshot complet à
-		// chaque synchronisation (la liste est petite), maisons incluses pour le
-		// calcul hors ligne.
-		const campagnes = (await db
-			.query('campagnes')
-			.withIndex('by_assigned', (q: any) => q.eq('assignedUserId', userId))
-			.collect()) as any[];
+		// Campagnes de conquête de l'équipe : snapshot complet à chaque
+		// synchronisation (la liste est petite), maisons incluses pour le calcul
+		// hors ligne. Toutes les campagnes de l'agence sont visibles par tous
+		// les membres, sans affectation individuelle.
+		const campagnes = (
+			agencyId
+				? await db
+						.query('campagnes')
+						.withIndex('by_agency', (q: any) => q.eq('agencyId', agencyId))
+						.collect()
+				: await db.query('campagnes').collect()
+		) as any[];
 		// Seulement les campagnes en cours ET dont la zone existe encore.
 		const zonesActives = (await db.query('zones').collect()) as any[];
 		const zoneIdsActifs = new Set(zonesActives.map((z) => String(z.externalId ?? '')));
@@ -765,7 +945,7 @@ export const listBeastdoorChanges = query({
 			name: c.name,
 			zone_external_id: c.zoneExternalId ?? '',
 			consigne: c.consigne ?? '',
-			assigned_user_id: String(c.assignedUserId ?? ''),
+			assigned_user_id: '',
 			total_houses: c.totalHouses ?? 0,
 			inventory_status: c.inventoryStatus ?? 'ready',
 			inventory_version: c.inventoryVersion ?? 1,

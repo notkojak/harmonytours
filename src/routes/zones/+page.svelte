@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageGlyph from '$lib/components/brand/PageGlyph.svelte';
+	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { env } from '$env/dynamic/public';
@@ -8,14 +9,16 @@
 		Check,
 		Maximize,
 		Minimize,
+		Flag,
 		Pencil,
 		Plus,
+		RotateCcw,
 		Search,
 		Trash2,
 		TriangleAlert,
 		X
 	} from '@lucide/svelte';
-	import { useQuery, useMutation } from 'convex-svelte';
+	import { useQuery, useMutation, useAction } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api.js';
 	import { authState } from '$lib/auth-state.svelte';
 	import { canAccessAdministration } from '$lib/data/roles';
@@ -33,33 +36,30 @@
 		DialogTitle
 	} from '$lib/components/ui/dialog/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
+	import { Textarea } from '$lib/components/ui/textarea/index.js';
 	import { Label } from '$lib/components/ui/label/index.js';
 	import type { Zone } from '$lib/zones/types.js';
-	import {
-		todayISO,
-		formatDate,
-		daysUntilReProspect,
-		nextProspectionDateISO,
-		isOlderThanSixMonths
-	} from '$lib/zones/dates.js';
+	import { todayISO } from '$lib/zones/dates.js';
 	import { getDrawStyles, getZoneFillExpression } from '$lib/zones/drawStyles.js';
 	import {
-		COLOR_OLD,
 		DEFAULT_ZONE_COLOR,
-		ZONE_RED,
 		ZONE_PALETTE,
-		appliquerEclairage3D,
-		configurerFondMiniature,
-		CARTE_3D_PITCH,
-		CARTE_3D_STYLE_URL,
-		FILL_OPACITY,
-		zoneDisplayColor,
-		isRedZone,
-		encreLibellesLieux
+		SATELLITE_STYLE_URL,
+		FILL_OPACITY
 	} from '$lib/zones/colors.js';
-	import { getTheme } from '$lib/theme';
 	import { drawing, editing, selectedZoneId } from '$lib/zones/ui.js';
 	import { pointInPolygon } from '$lib/zones/geometry.js';
+	import { doorStatusLabel } from '$lib/data/beastdoor.js';
+	import {
+		PIN_A_SONNER,
+		PIN_PIXEL_RATIO,
+		PIN_STATUSES,
+		normalizePinStatus,
+		pinIconExpression,
+		pinImageData,
+		pinImageId,
+		pinPalette
+	} from '$lib/door-pin.js';
 
 	import 'mapbox-gl/dist/mapbox-gl.css';
 	import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
@@ -78,6 +78,16 @@
 	const upsertZone = useMutation(api.zones.upsert);
 	const removeZone = useMutation(api.zones.remove);
 
+	// Campagnes de conquête : une campagne active par zone, rattachée à toute
+	// l'équipe. La carte Territoire affiche leur état et leur avancement.
+	const campagnesQuery = useQuery(api.campagnes.list, () =>
+		authState.isAuthenticated ? {} : 'skip'
+	);
+	const inventaire = useAction(api.campagnes.inventaire);
+	const enregistrerCampagne = useMutation(api.campagnes.enregistrer);
+	const reactiverCampagne = useMutation(api.campagnes.reactiver);
+	const supprimerCampagne = useMutation(api.campagnes.supprimer);
+
 	// Pins « GMS » (grandes surfaces en cours).
 	const gmsQuery = useQuery(api.gms.list, () => (authState.isAuthenticated ? {} : 'skip'));
 	const upsertGms = useMutation(api.gms.upsert);
@@ -95,6 +105,179 @@
 			greenWhenOld: z.greenWhenOld ?? false
 		}))
 	);
+	let selectedId = $state<string | null>(null);
+	let focusCampagneTraitee = '';
+	let filtreCampagne = $state<'toutes' | 'actives' | 'terminees' | 'disponibles'>('toutes');
+	let reactivationCampagneId = $state<string | null>(null);
+	let suppressionCampagneId = $state<string | null>(null);
+	const filtresCampagne: Array<{
+		id: 'toutes' | 'actives' | 'terminees' | 'disponibles';
+		label: string;
+		point: string;
+	}> = [
+		{ id: 'toutes', label: 'Toutes', point: '#64748b' },
+		{ id: 'actives', label: 'Actives', point: '#2563EB' },
+		{ id: 'terminees', label: 'Terminées', point: '#16A34A' },
+		{ id: 'disponibles', label: 'Disponibles', point: '#D97706' }
+	];
+	const campagnes = $derived((campagnesQuery.data ?? []) as any[]);
+	const campagneParZone = $derived(
+		new Map<string, any>(campagnes.map((c) => [String(c.zoneExternalId ?? ''), c]))
+	);
+	const selectedCampagne = $derived(selectedId ? (campagneParZone.get(selectedId) ?? null) : null);
+	// Lien profond depuis l'accueil (/zones?campagne=ID) : sélectionne la
+	// campagne et zoome immédiatement la carte sur son territoire.
+	$effect(() => {
+		const id = page.url.searchParams.get('campagne');
+		if (!id || focusCampagneTraitee === id) return;
+		if (!map || !mapboxglCtor || !zoneList.length || !campagnes.length) return;
+		const campagne = campagnes.find((c) => String(c.id) === id);
+		if (!campagne) return;
+		const zone = zoneList.find((z) => z.id === String(campagne.zoneExternalId ?? ''));
+		if (!zone) return;
+		focusCampagneTraitee = id;
+		selectedId = zone.id;
+		const appliquerCadrage = () => {
+			if (!map) return;
+			const bounds = new mapboxglCtor.LngLatBounds();
+			for (const ring of zone.geometry.coordinates ?? []) {
+				for (const point of ring) bounds.extend([Number(point[0]), Number(point[1])]);
+			}
+			try {
+				map.fitBounds(bounds, {
+					padding: 64,
+					duration: 650,
+					maxZoom: 15.5,
+					pitch: 0,
+					bearing: 0
+				});
+			} catch {
+				// Cadrage ignoré si la carte n'est pas encore prête.
+			}
+		};
+		if (map.isStyleLoaded()) appliquerCadrage();
+		else map.once('load', appliquerCadrage);
+	});
+
+	function categorieCampagne(c: any): 'actives' | 'terminees' | 'disponibles' {
+		if (c.status === 'a_refaire') return 'disponibles';
+		if (c.status === 'conquered') return 'terminees';
+		const total = Number(c.totalHouses ?? 0);
+		const explored = Number(c.exploredCount ?? 0);
+		if (total > 0 && explored >= total) return 'terminees';
+		return 'actives';
+	}
+	const campagnesDisponibles = $derived(
+		campagnes.filter((c) => categorieCampagne(c) === 'disponibles')
+	);
+	const compteCampagnes = $derived({
+		toutes: campagnes.length,
+		actives: campagnes.filter((c) => categorieCampagne(c) === 'actives').length,
+		terminees: campagnes.filter((c) => categorieCampagne(c) === 'terminees').length,
+		disponibles: campagnesDisponibles.length
+	});
+	const zonesAffichees = $derived(
+		zoneList.filter((z) => {
+			// La carte ne montre que des campagnes de conquête : une ancienne zone
+			// sans campagne n'apparaît plus.
+			const c = campagneParZone.get(z.id);
+			if (!c) return false;
+			if (filtreCampagne === 'toutes') return true;
+			return categorieCampagne(c) === filtreCampagne;
+		})
+	);
+
+	// Tous les points de toutes les campagnes visibles sont affichés d'emblée
+	// sur la carte, avec leur badge réel, sans devoir cliquer sur une zone.
+	const pointsCarteQuery = useQuery(api.campagnes.pointsCarte, () =>
+		authState.isAuthenticated ? {} : 'skip'
+	);
+	const pointsCarte = $derived((pointsCarteQuery.data ?? []) as any[]);
+	const idsCampagnesAffichees = $derived(
+		new Set(
+			zonesAffichees
+				.map((z) => String(campagneParZone.get(z.id)?.id ?? ''))
+				.filter((id) => id.length > 0)
+		)
+	);
+	const maisonFeatures = $derived(
+		pointsCarte
+			.filter(
+				(h) =>
+					idsCampagnesAffichees.has(String(h.campaignId ?? '')) &&
+					Number.isFinite(h.latitude) &&
+					Number.isFinite(h.longitude)
+			)
+			.map((h) => ({
+				type: 'Feature' as const,
+				properties: {
+					campaignId: h.campaignId,
+					rung: !!h.rung,
+					status: h.rung ? normalizePinStatus(h.outcome ?? 'porte_sonnee') : PIN_A_SONNER,
+					label: h.label || h.houseKey,
+					houseKey: h.houseKey
+				},
+				geometry: { type: 'Point' as const, coordinates: [h.longitude, h.latitude] }
+			}))
+	);
+
+	// Couleurs de conquête : bleu de plus en plus profond selon l'exploration,
+	// vert pour un territoire acquis, ambre lorsqu'il redevient refaisable.
+	const COULEUR_ACQUIS = '#16A34A';
+	const COULEUR_A_REFAIRE = '#D97706';
+	function melangeHex(a: string, b: string, t: number): string {
+		const clean = (h: string) => h.replace('#', '');
+		const ca = clean(a);
+		const cb = clean(b);
+		const mix = (i: number) => {
+			const va = parseInt(ca.slice(i, i + 2), 16);
+			const vb = parseInt(cb.slice(i, i + 2), 16);
+			return Math.round(va + (vb - va) * Math.max(0, Math.min(1, t)))
+				.toString(16)
+				.padStart(2, '0');
+		};
+		return `#${mix(0)}${mix(2)}${mix(4)}`;
+	}
+	function couleurCampagne(c: any | null | undefined): string | null {
+		if (!c) return null;
+		if (c.status === 'conquered') return COULEUR_ACQUIS;
+		if (c.status === 'a_refaire') return COULEUR_A_REFAIRE;
+		const pct = Math.max(0, Math.min(100, Number(c.percent ?? 0)));
+		return melangeHex('#93C5FD', '#1D4ED8', pct / 100);
+	}
+	function zoneRenderColor(z: Zone): string {
+		return couleurCampagne(campagneParZone.get(z.id)) ?? z.color ?? DEFAULT_ZONE_COLOR;
+	}
+	function campagneStatutLabel(c: any): string {
+		if (c.status === 'conquered') return 'Territoire acquis';
+		if (c.status === 'a_refaire') return 'À refaire';
+		return 'Conquête en cours';
+	}
+	function campagneTag(c: any | null | undefined): string {
+		if (!c) return '';
+		if (c.status === 'conquered') return 'Acquis';
+		if (c.status === 'a_refaire') return 'À refaire';
+		return `${Number(c.percent ?? 0)} %`;
+	}
+	function dateCourte(ms: number | undefined | null): string {
+		if (!ms) return '—';
+		return new Date(ms).toLocaleDateString('fr-FR', {
+			day: '2-digit',
+			month: '2-digit',
+			year: 'numeric'
+		});
+	}
+
+	function dateHeureCourte(ms: number | undefined | null): string {
+		if (!ms) return '—';
+		return new Date(ms).toLocaleString('fr-FR', {
+			day: '2-digit',
+			month: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+	}
+
 	const zonesErrorMessage = $derived(zonesQuery.error?.message ?? actionError ?? '');
 
 	let container: HTMLDivElement | undefined = $state();
@@ -104,7 +287,6 @@
 	let drawReady = $state(false);
 	let syncing = false;
 	let noToken = $state(false);
-	let selectedId = $state<string | null>(null);
 
 	// --- Mode capture : carte seule en plein écran, pour photographier les
 	// zones sans aucun élément d'interface par-dessus ---
@@ -127,11 +309,23 @@
 	let zoneDialogOpen = $state(false);
 	let zoneFormId = $state<string | null>(null);
 	let zoneFormColor = $state(DEFAULT_ZONE_COLOR);
-	let zoneFormGreenWhenOld = $state(true);
 	let zoneFormName = $state('');
 	// Feature Mapbox Draw d'une nouvelle zone, en attente de validation (nom +
 	// couleur) avant enregistrement dans Convex.
 	let pendingDraw = $state<{ drawId: string; geometry: Zone['geometry'] } | null>(null);
+
+	// --- Création / relance d'une campagne de conquête depuis la zone ---
+	let campagneDialogOpen = $state(false);
+	let campagneFormZoneId = $state<string | null>(null);
+	let campagneFormName = $state('');
+	let campagneFormConsigne = $state('');
+	let campagneSaving = $state(false);
+	let campagneError = $state('');
+	let reactivationOpen = $state(false);
+	let reactivationBusy = $state(false);
+	let reactivationError = $state('');
+	let suppressionCampagneOpen = $state(false);
+	let suppressionCampagneBusy = $state(false);
 
 	// --- Recherche de ville (géocodage Mapbox) qui cadre la carte ---
 	let cityQuery = $state('');
@@ -155,8 +349,10 @@
 	// Synchronise la carte avec les zones chargées depuis Convex : dès que la
 	// liste change (ou que la carte/dessin est prêt), on met à jour le rendu.
 	$effect(() => {
-		if (map && drawReady) syncStoreToDraw(zoneList);
-		updateRenderAndLabels(zoneList);
+		const liste = zonesAffichees;
+		if (map && drawReady) syncStoreToDraw(liste);
+		updateRenderAndLabels(liste);
+		if (selectedId && !liste.some((z) => z.id === selectedId)) selectedId = null;
 	});
 
 	// Met à jour les pins GMS dès que la liste change (ou que la carte est prête).
@@ -184,9 +380,7 @@
 			id: z.id,
 			properties: {
 				name: z.name,
-				lastProspected: z.lastProspected,
-				color: zoneDisplayColor(z),
-				greenWhenOld: z.greenWhenOld
+				color: z.color ?? DEFAULT_ZONE_COLOR
 			},
 			geometry: z.geometry
 		};
@@ -352,37 +546,46 @@
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	let zoneMarkers = new Map<string, { marker: Marker; signature: string }>();
 
-	function makeZoneTagElement(z: Zone): HTMLElement {
+	function makeZoneTagElement(z: Zone, scale = 1): HTMLElement {
+		// Ancre extérieure = élément positionné par Mapbox ; le tag intérieur est
+		// réduit autour de son centre quand la zone est petite à l'écran.
+		const anchor = document.createElement('div');
+		anchor.className = 'zone-tag-anchor';
 		const el = document.createElement('div');
 		el.className = 'zone-tag';
-		el.style.setProperty('--zone-tag-color', zoneDisplayColor(z));
-
-		// Zone rouge : uniquement le nombre de jours avant re-prospection.
-		if (isRedZone(z)) {
-			el.classList.add('zone-tag--days');
-			const days = daysUntilReProspect(z.lastProspected);
-			const value = days === null ? '?' : String(Math.max(0, days));
-			const span = document.createElement('span');
-			span.className = 'zone-tag__days';
-			span.textContent = `${value} J`;
-			el.append(span);
-			return el;
-		}
+		el.style.setProperty('--zone-tag-color', zoneRenderColor(z));
+		el.style.setProperty('--zone-tag-scale', String(scale));
+		anchor.append(el);
 
 		const label = document.createElement('span');
 		label.className = 'zone-tag__name';
 		label.textContent = z.name || 'Secteur partagé';
 		el.append(label);
-		return el;
+		const campagne = campagneParZone.get(z.id);
+		const repere = campagneTag(campagne);
+		if (repere) {
+			const badge = document.createElement('span');
+			badge.className = 'zone-tag__campagne';
+			badge.textContent = repere;
+			el.append(badge);
+		}
+		return anchor;
+	}
+
+	// Taille du tag proportionnelle à l'emprise de la zone à l'écran : un petit
+	// secteur dézoomé garde un libellé discret au lieu d'une énorme étiquette.
+	function echelleTagPourBounds(bounds: { width: number; height: number }): number {
+		const emprise = Math.max(bounds.width, bounds.height);
+		return Math.max(0.48, Math.min(1, emprise / 230));
 	}
 
 	// Signature d'un tag : identifie les changements de nom, couleur et échéance.
 	function zoneTagSignature(z: Zone): string {
-		if (isRedZone(z)) {
-			const days = daysUntilReProspect(z.lastProspected);
-			return `${z.id}:${zoneDisplayColor(z)}:${days === null ? '?' : Math.max(0, days)}`;
-		}
-		return `${z.id}:${zoneDisplayColor(z)}:${z.name}`;
+		const campagne = campagneParZone.get(z.id);
+		const repere = campagne
+			? `${campagne.status}:${campagne.percent}:${campagne.exploredCount}`
+			: '';
+		return `${z.id}:${zoneRenderColor(z)}:${z.name}:${repere}`;
 	}
 
 	function updateZoneMarkers() {
@@ -394,9 +597,13 @@
 				if (!known.has(id)) anchorCache.delete(id);
 			}
 		}
-		const visible = zoneList.filter(
-			(z) => z.geometry && z.geometry.type === 'Polygon' && zoneTagVisible(zoneScreenBounds(z))
-		);
+		const boundsParZone = new Map<string, { width: number; height: number }>();
+		const visible = zoneList.filter((z) => {
+			if (!z.geometry || z.geometry.type !== 'Polygon') return false;
+			const bounds = zoneScreenBounds(z);
+			boundsParZone.set(z.id, bounds);
+			return zoneTagVisible(bounds);
+		});
 
 		// Retire les tags sortis de l'écran ou dont le contenu a changé (jours,
 		// nom, couleur) : les autres sont conservés tels quels,
@@ -409,9 +616,16 @@
 		}
 
 		for (const z of visible) {
-			if (zoneMarkers.has(z.id)) continue;
+			const bounds = boundsParZone.get(z.id) ?? { width: 0, height: 0 };
+			const scale = echelleTagPourBounds(bounds);
+			const existing = zoneMarkers.get(z.id);
+			if (existing) {
+				const inner = existing.marker.getElement()?.querySelector<HTMLElement>('.zone-tag');
+				inner?.style.setProperty('--zone-tag-scale', String(scale));
+				continue;
+			}
 			const marker = new mapboxglCtor.Marker({
-				element: makeZoneTagElement(z),
+				element: makeZoneTagElement(z, scale),
 				anchor: 'center'
 			})
 				.setLngLat(zoneAnchor(z))
@@ -429,11 +643,112 @@
 		}, 120);
 	}
 
-	function saveZone(zone: Parameters<typeof upsertZone>[0]) {
-		upsertZone(zone).catch((err) => {
+	async function saveZone(zone: Parameters<typeof upsertZone>[0]): Promise<boolean> {
+		try {
+			await upsertZone(zone);
+			actionError = '';
+			return true;
+		} catch (err) {
 			actionError =
 				err instanceof Error ? err.message : "Erreur lors de l'enregistrement de la zone.";
-		});
+			return false;
+		}
+	}
+
+	async function creerCampagnePourZone(
+		zoneId: string,
+		name: string,
+		consigne = '',
+		geometryOverride?: Zone['geometry'],
+		nomZone?: string
+	): Promise<boolean> {
+		const z = zoneList.find((item) => item.id === zoneId);
+		const geometry = geometryOverride ?? z?.geometry;
+		const nom = nomZone ?? z?.name ?? 'Secteur';
+		if (!geometry) {
+			campagneError = 'Zone introuvable.';
+			return false;
+		}
+		campagneSaving = true;
+		campagneError = '';
+		try {
+			const result = (await inventaire({ geometry })) as { houses: any[] };
+			const houses = result.houses ?? [];
+			if (!houses.length) {
+				throw new Error(
+					'Aucune maison individuelle détectée dans cette zone : impossible de créer la campagne.'
+				);
+			}
+			await enregistrerCampagne({
+				name: name.trim() || `Campagne · ${nom}`,
+				zoneExternalId: zoneId,
+				geometry,
+				consigne: consigne.trim(),
+				houses
+			});
+			return true;
+		} catch (e) {
+			campagneError = e instanceof Error ? e.message : 'Impossible de créer la campagne.';
+			return false;
+		} finally {
+			campagneSaving = false;
+		}
+	}
+
+	function openCampagneCreate() {
+		if (!selectedZone) return;
+		campagneFormZoneId = selectedZone.id;
+		campagneFormName = `Campagne · ${selectedZone.name}`;
+		campagneFormConsigne = '';
+		campagneError = '';
+		campagneDialogOpen = true;
+	}
+
+	async function submitCampagneForm() {
+		if (!campagneFormZoneId) return;
+		const ok = await creerCampagnePourZone(
+			campagneFormZoneId,
+			campagneFormName,
+			campagneFormConsigne
+		);
+		if (ok) campagneDialogOpen = false;
+	}
+
+	function demanderReactivation(c: any) {
+		reactivationCampagneId = String(c.id);
+		reactivationError = '';
+		reactivationOpen = true;
+	}
+
+	async function confirmerReactivation() {
+		const campagneId = reactivationCampagneId;
+		if (!campagneId) return;
+		reactivationBusy = true;
+		reactivationError = '';
+		try {
+			await reactiverCampagne({ campaignId: campagneId });
+			reactivationOpen = false;
+			reactivationCampagneId = null;
+		} catch (e) {
+			reactivationError = e instanceof Error ? e.message : 'Impossible de relancer la campagne.';
+		} finally {
+			reactivationBusy = false;
+		}
+	}
+
+	async function confirmerSuppressionCampagne() {
+		const campagneId = suppressionCampagneId;
+		if (!campagneId) return;
+		suppressionCampagneBusy = true;
+		try {
+			await supprimerCampagne({ campaignId: campagneId });
+			suppressionCampagneOpen = false;
+			suppressionCampagneId = null;
+		} catch (e) {
+			actionError = e instanceof Error ? e.message : 'Impossible de supprimer la campagne.';
+		} finally {
+			suppressionCampagneBusy = false;
+		}
 	}
 
 	function deleteZone(id: string) {
@@ -451,7 +766,6 @@
 		zoneFormId = null;
 		zoneFormName = '';
 		zoneFormColor = DEFAULT_ZONE_COLOR;
-		zoneFormGreenWhenOld = true;
 		zoneDialogOpen = true;
 	}
 
@@ -460,15 +774,26 @@
 		if (!f) return;
 		const existing = zoneList.find((z) => z.id === String(f.id)) ?? null;
 		if (!existing) return;
+		// Un territoire qui a déjà sa campagne ne s'élargit plus : on recrée
+		// une nouvelle zone. On remet le tracé à sa géométrie d'origine.
+		if (campagneParZone.has(existing.id)) {
+			actionError =
+				'Ce territoire a déjà une campagne : son périmètre est verrouillé. Crée une nouvelle zone pour conquérir un autre secteur.';
+			syncing = true;
+			draw?.delete(existing.id);
+			draw?.add(zoneToFeature(existing));
+			setTimeout(() => {
+				syncing = false;
+			}, 0);
+			return;
+		}
 		syncing = true;
 		saveZone({
 			id: existing.id,
 			name: existing.name,
-			lastProspected: existing.lastProspected ?? undefined,
 			createdAt: existing.createdAt,
 			geometry: f.geometry,
-			color: existing.color ?? undefined,
-			greenWhenOld: existing.greenWhenOld
+			color: existing.color ?? undefined
 		});
 		setTimeout(() => {
 			syncing = false;
@@ -481,58 +806,65 @@
 		zoneFormId = z.id;
 		zoneFormName = z.name;
 		zoneFormColor = z.color ?? DEFAULT_ZONE_COLOR;
-		zoneFormGreenWhenOld = z.greenWhenOld;
 		zoneDialogOpen = true;
 	}
 
 	// Un secteur représente une zone commune, avec un nom géographique lisible.
-	function submitZoneForm() {
+	// À la création, on peut lancer immédiatement sa campagne de conquête.
+	async function submitZoneForm() {
 		const name = zoneFormName.trim();
 		if (!name) return;
 		if (zoneFormId) {
 			const z = zoneList.find((x) => x.id === zoneFormId);
 			if (z) {
-				saveZone({
+				await saveZone({
 					id: z.id,
 					name,
-					lastProspected: z.lastProspected ?? undefined,
 					createdAt: z.createdAt,
 					geometry: z.geometry,
-					color: zoneFormColor,
-					greenWhenOld: zoneFormGreenWhenOld
+					color: zoneFormColor
 				});
 			}
-		} else if (pendingDraw) {
-			const id = crypto.randomUUID();
-			const date = todayISO();
-			syncing = true;
-			draw?.delete(pendingDraw.drawId);
-			draw?.add({
-				type: 'Feature',
-				id,
-				properties: {
-					name,
-					lastProspected: date,
-					color: zoneFormColor,
-					greenWhenOld: zoneFormGreenWhenOld
-				},
-				geometry: pendingDraw.geometry
-			} as Feature);
-			saveZone({
-				id,
-				name,
-				lastProspected: date,
-				createdAt: Date.now(),
-				geometry: pendingDraw.geometry,
-				color: zoneFormColor,
-				greenWhenOld: zoneFormGreenWhenOld
-			});
-			pendingDraw = null;
-			setTimeout(() => {
-				syncing = false;
-			}, 0);
+			zoneDialogOpen = false;
+			return;
 		}
+		if (!pendingDraw) return;
+		const geometry = pendingDraw.geometry;
+		const id = crypto.randomUUID();
+		syncing = true;
+		draw?.delete(pendingDraw.drawId);
+		draw?.add({
+			type: 'Feature',
+			id,
+			properties: {
+				name,
+				color: zoneFormColor
+			},
+			geometry
+		} as Feature);
+		const ok = await saveZone({
+			id,
+			name,
+			createdAt: Date.now(),
+			geometry,
+			color: zoneFormColor
+		});
+		pendingDraw = null;
+		setTimeout(() => {
+			syncing = false;
+		}, 0);
 		zoneDialogOpen = false;
+		if (ok) {
+			// Toute nouvelle zone est une campagne de conquête : pas de zone sans campagne.
+			await tick();
+			const okCampagne = await creerCampagnePourZone(id, `Campagne · ${name}`, '', geometry, name);
+			if (!okCampagne) {
+				// Inventaire impossible : on annule la zone pour ne pas laisser un
+				// territoire sans campagne sur la carte.
+				actionError = campagneError || 'Impossible de créer la campagne.';
+				await removeZone({ id }).catch(() => {});
+			}
+		}
 	}
 
 	// Annule le formulaire : la fermeture déclenche le nettoyage du tracé.
@@ -633,18 +965,12 @@
 				draw.add(zoneToFeature(z));
 				continue;
 			}
-			if (f.properties.lastProspected !== z.lastProspected) {
-				draw.setFeatureProperty(z.id, 'lastProspected', z.lastProspected);
-			}
 			if (f.properties.name !== z.name) {
 				draw.setFeatureProperty(z.id, 'name', z.name);
 			}
-			const displayColor = zoneDisplayColor(z);
+			const displayColor = z.color ?? DEFAULT_ZONE_COLOR;
 			if (f.properties.color !== displayColor) {
 				draw.setFeatureProperty(z.id, 'color', displayColor);
-			}
-			if (f.properties.greenWhenOld !== z.greenWhenOld) {
-				draw.setFeatureProperty(z.id, 'greenWhenOld', z.greenWhenOld);
 			}
 		}
 		for (const [id] of inDraw) {
@@ -666,9 +992,8 @@
 							properties: {
 								id: z.id,
 								name: z.name,
-								lastProspected: z.lastProspected,
-								color: zoneDisplayColor(z),
-								greenWhenOld: z.greenWhenOld
+								color: zoneRenderColor(z),
+								campagne: campagneParZone.has(z.id)
 							},
 							geometry: z.geometry
 						}))
@@ -676,6 +1001,50 @@
 			);
 		}
 		updateZoneMarkers();
+		updateCampagneMaisons();
+	}
+
+	function updateCampagneMaisons() {
+		if (!map) return;
+		const source = map.getSource('territoire-maisons') as GeoJSONSource | undefined;
+		source?.setData({ type: 'FeatureCollection', features: maisonFeatures } as any);
+	}
+
+	// Les badges des maisons de la campagne sélectionnée suivent la zone choisie.
+	$effect(() => {
+		const features = maisonFeatures;
+		void features;
+		if (map) updateCampagneMaisons();
+	});
+
+	// Les couleurs de conquête et les tags se rafraîchissent dès que la
+	// progression d'une campagne change.
+	$effect(() => {
+		const liste = campagnes;
+		void liste;
+		if (map) {
+			updateRenderAndLabels(zonesAffichees);
+		}
+	});
+
+	function focusSelectedZone() {
+		const z = selectedZone;
+		if (!z || !map || !mapboxglCtor) return;
+		const bounds = new mapboxglCtor.LngLatBounds();
+		for (const ring of z.geometry.coordinates ?? []) {
+			for (const point of ring) bounds.extend([Number(point[0]), Number(point[1])]);
+		}
+		try {
+			map.fitBounds(bounds, {
+				padding: 64,
+				duration: 650,
+				maxZoom: 15.5,
+				pitch: 0,
+				bearing: 0
+			});
+		} catch {
+			// Cadrage ignoré si la carte n'est pas encore prête.
+		}
 	}
 
 	function ensureDraw(isEditing: boolean) {
@@ -723,25 +1092,7 @@
 	}
 
 	function zoneColor(z: Zone): string {
-		return zoneDisplayColor(z);
-	}
-
-	// Statut d'une zone : plus de notion de « prospection en cours » (< 7 j).
-	// Tant que la zone garde sa couleur (rouge ou perso), on indique simplement
-	// quand elle redeviendra re-prospectable ; repassée en vert, elle l'est.
-	function zoneStatus(z: Zone): string {
-		if (z.greenWhenOld && isOlderThanSixMonths(z.lastProspected)) return 'Re-prospectable';
-		const days = daysUntilReProspect(z.lastProspected);
-		if (days === null) return 'Date inconnue';
-		return days <= 0
-			? 'Re-prospectable'
-			: `Re-prospectable dans ${days} jour${days > 1 ? 's' : ''}`;
-	}
-
-	function deleteSelected() {
-		if (!selectedId) return;
-		deleteZone(selectedId);
-		selectedId = null;
+		return z.color ?? DEFAULT_ZONE_COLOR;
 	}
 
 	function startDrawing() {
@@ -1101,6 +1452,7 @@
 			drawTagText(ctx, row.querySelector<HTMLElement>('.zone-tag__name'), scale);
 		}
 		drawTagText(ctx, el.querySelector<HTMLElement>('.zone-tag__days'), scale);
+		drawTagText(ctx, el.querySelector<HTMLElement>('.zone-tag__campagne'), scale);
 	}
 
 	// Pin GMS 🏪 : pastille ambre avec sa pointe et l'émoji.
@@ -1110,29 +1462,89 @@
 		const rect = el.getBoundingClientRect();
 		if (rect.width <= 0) return;
 		const size = rect.width * scale.ratio;
-		const centerX = toCanvasX(scale, rect.left + rect.width / 2);
-		const centerY = toCanvasY(scale, rect.top + rect.height / 2);
-		const radius = size / 2;
-
+		const cx = toCanvasX(scale, rect.left + rect.width / 2);
+		const cy = toCanvasY(scale, rect.top + rect.height / 2);
+		// Même écusson hexagonal bombé que les pins de la carte mobile.
 		ctx.save();
-		ctx.translate(centerX, centerY + radius * 0.55);
-		ctx.rotate(Math.PI / 4);
-		ctx.fillStyle = '#f59e0b';
-		ctx.fillRect(-size * 0.15, -size * 0.15, size * 0.3, size * 0.3);
+		ctx.translate(cx, cy);
+		ctx.rotate(-0.075);
+		ctx.translate(-cx, -cy);
+		const s = size;
+		const center = { x: cx, y: cy - s * 0.02 };
+		const raw = [
+			[0.5, 0.015],
+			[0.925, 0.245],
+			[0.925, 0.655],
+			[0.5, 0.985],
+			[0.075, 0.655],
+			[0.075, 0.245]
+		];
+		const pts = raw.map(([x, y]) => ({
+			x: cx + (cx + (x - 0.5) * s - cx) * 0.94,
+			y: center.y + (y - 0.5) * s * 0.94
+		}));
+		// Recentre verticalement sur le centre du badge.
+		for (const pt of pts) pt.y += s * 0.02;
+		const radius = s * 0.115;
+		const path = new Path2D();
+		for (let i = 0; i < pts.length; i++) {
+			const prev = pts[(i - 1 + pts.length) % pts.length];
+			const cur = pts[i];
+			const next = pts[(i + 1) % pts.length];
+			const dp = Math.hypot(prev.x - cur.x, prev.y - cur.y);
+			const dn = Math.hypot(next.x - cur.x, next.y - cur.y);
+			const rp = Math.min(radius, dp / 2);
+			const rn = Math.min(radius, dn / 2);
+			const sx = cur.x + ((prev.x - cur.x) / dp) * rp;
+			const sy = cur.y + ((prev.y - cur.y) / dp) * rp;
+			const ex = cur.x + ((next.x - cur.x) / dn) * rn;
+			const ey = cur.y + ((next.y - cur.y) / dn) * rn;
+			if (i === 0) path.moveTo(sx, sy);
+			else path.lineTo(sx, sy);
+			path.quadraticCurveTo(cur.x, cur.y, ex, ey);
+		}
+		path.closePath();
+		const bodyGrad = ctx.createLinearGradient(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2);
+		bodyGrad.addColorStop(0, '#FCC163');
+		bodyGrad.addColorStop(1, '#F59E0B');
+		ctx.fillStyle = bodyGrad;
+		ctx.fill(path);
+		const edgeGrad = ctx.createLinearGradient(0, center.y - s / 2, 0, center.y + s / 2);
+		edgeGrad.addColorStop(0, '#E6950A');
+		edgeGrad.addColorStop(1, '#BF7C09');
+		ctx.strokeStyle = edgeGrad;
+		ctx.lineWidth = s * 0.032;
+		ctx.lineJoin = 'round';
+		ctx.stroke(path);
+		// Reflet supérieur + ombre inférieure.
+		ctx.save();
+		ctx.clip(path);
+		const shine = ctx.createLinearGradient(0, center.y - s * 0.5, 0, center.y + s * 0.08);
+		shine.addColorStop(0, 'rgba(255,255,255,0.38)');
+		shine.addColorStop(1, 'rgba(255,255,255,0)');
+		ctx.fillStyle = shine;
+		ctx.fillRect(cx - s, center.y - s * 0.5, s * 2, s * 0.58);
+		const shade = ctx.createLinearGradient(0, center.y + s * 0.05, 0, center.y + s * 0.5);
+		shade.addColorStop(0, 'rgba(191,124,9,0)');
+		shade.addColorStop(1, 'rgba(191,124,9,0.34)');
+		ctx.fillStyle = shade;
+		ctx.fillRect(cx - s, center.y + s * 0.05, s * 2, s * 0.45);
 		ctx.restore();
-
-		ctx.save();
+		// Médaillon blanc en relief + emoji GMS.
+		const mx = cx;
+		const my = center.y - s * 0.01;
+		const mr = s * 0.205;
 		ctx.beginPath();
-		ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-		ctx.fillStyle = '#f59e0b';
+		ctx.arc(mx, my, mr, 0, Math.PI * 2);
+		ctx.fillStyle = '#FFFFFF';
 		ctx.fill();
-		ctx.lineWidth = Math.max(1, size * 0.06);
-		ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+		ctx.lineWidth = s * 0.011;
+		ctx.strokeStyle = 'rgba(154,168,188,0.85)';
 		ctx.stroke();
-		ctx.font = `${(size * 0.5).toFixed(1)}px ${GMS_EMOJI_FONT}`;
+		ctx.font = `${(s * 0.28).toFixed(1)}px ${GMS_EMOJI_FONT}`;
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
-		ctx.fillText(el.textContent ?? '🏪', centerX, centerY);
+		ctx.fillText(el.textContent ?? '🏪', mx, my + s * 0.01);
 		ctx.restore();
 	}
 
@@ -1204,7 +1616,6 @@
 		// la carte au changement de thème) et observer de thème partagé.
 		let mapboxglMod: any = null;
 		let mapboxDrawMod: any = null;
-		let themeObserver: MutationObserver | null = null;
 
 		// Le bouton « édition » ajoute / retire le contrôle draw sur la carte
 		// courante ; un seul abonnement survit aux remontages de la carte.
@@ -1229,11 +1640,12 @@
 			const isMobile = window.matchMedia('(max-width: 768px)').matches;
 			const m = new mapboxglMod.Map({
 				container,
-				style: CARTE_3D_STYLE_URL,
+				// Vue satellite plate : on voit le terrain réel sous les campagnes.
+				style: SATELLITE_STYLE_URL,
 				center: [0.6886, 47.3941],
 				zoom: isMobile ? 7 : 9,
-				// Même vue 3D que le mobile : caméra inclinée sur le relief.
-				pitch: CARTE_3D_PITCH,
+				pitch: 0,
+				bearing: 0,
 				// Nécessaire pour pouvoir exporter la carte en PNG (toDataURL).
 				preserveDrawingBuffer: true
 			});
@@ -1243,8 +1655,7 @@
 			zoneMarkers.clear();
 
 			m.on('load', () => {
-				configurerFondMiniature(m);
-				appliquerEclairage3D(m);
+				// Fond satellite, sans relief ni bâtiments extrudés.
 				const d = new mapboxDrawMod({
 					displayControlsDefault: false,
 					controls: { polygon: true, trash: true },
@@ -1279,7 +1690,7 @@
 						paint: {
 							'fill-color': getZoneFillExpression(),
 							'fill-outline-color': 'rgba(255, 255, 255, 0.85)',
-							'fill-opacity': FILL_OPACITY
+							'fill-opacity': ['case', ['==', ['get', 'campagne'], true], 0.34, FILL_OPACITY] as any
 						}
 					});
 					m.addLayer({
@@ -1295,12 +1706,52 @@
 					console.error('zone layers setup failed', err);
 				}
 
-				// Light-v11 écrit les villes en gris : en thème clair on les repasse
-				// à l'encre, à chaque chargement de style.
-				if (getTheme() === 'light') encreLibellesLieux(m);
+				// Maisons de la campagne sélectionnée : mêmes badges hexagonaux que
+				// le mobile, avec leur statut réel ou la maison grise à sonner.
+				try {
+					m.addSource('territoire-maisons', {
+						type: 'geojson',
+						data: { type: 'FeatureCollection', features: [] }
+					});
+					for (const status of [...PIN_STATUSES, PIN_A_SONNER]) {
+						if (m.hasImage(pinImageId(status))) continue;
+						const image = pinImageData(status);
+						if (image) m.addImage(pinImageId(status), image, { pixelRatio: PIN_PIXEL_RATIO });
+					}
+					m.addLayer({
+						id: 'territoire-maisons-badges',
+						type: 'symbol',
+						source: 'territoire-maisons',
+						// Les badges apparaissent dès qu'on zoome un peu sur un secteur.
+						minzoom: 12,
+						layout: {
+							'icon-image': pinIconExpression() as any,
+							'icon-size': [
+								'interpolate',
+								['linear'],
+								['zoom'],
+								11,
+								0.55,
+								14,
+								0.75,
+								17,
+								0.95
+							] as any,
+							'icon-allow-overlap': true,
+							'icon-ignore-placement': true,
+							'icon-anchor': 'center'
+						},
+						paint: {
+							'icon-opacity': ['case', ['==', ['get', 'rung'], true], 1, 0.8] as any
+						}
+					});
+				} catch (err) {
+					console.error('territoire houses layers setup failed', err);
+				}
 
-				// Premier rendu des zones une fois les sources prêtes.
-				updateRenderAndLabels(zoneList);
+				// Premier rendu des zones et des maisons une fois les sources prêtes.
+				updateRenderAndLabels(zonesAffichees);
+				updateCampagneMaisons();
 			});
 
 			return m;
@@ -1326,36 +1777,13 @@
 
 			mountMap();
 
-			// Bascule du thème : on recrée la carte (draw + couches) en conservant
-			// le centre et le zoom.
-			let currentLight = getTheme() === 'light';
-			themeObserver = new MutationObserver(() => {
-				const light = getTheme() === 'light';
-				if (light === currentLight) return;
-				currentLight = light;
-				const center = map?.getCenter();
-				const zoom = map?.getZoom();
-				map?.remove();
-				map = null;
-				draw = null;
-				drawReady = false;
-				const next = mountMap();
-				next?.once('load', () => {
-					if (center) next.setCenter(center);
-					if (zoom != null) next.setZoom(zoom);
-				});
-			});
-			themeObserver.observe(document.documentElement, {
-				attributes: true,
-				attributeFilter: ['class']
-			});
+			// Le fond Territoire reste toujours clair et plat, quel que soit le thème de l'interface.
 		})();
 
 		return () => {
 			disposed = true;
 			document.removeEventListener('fullscreenchange', handleFullscreenChange);
 			wrapperEl?.removeEventListener('mousemove', onWrapperMouseMove);
-			themeObserver?.disconnect();
 			map?.remove();
 			map = null;
 			draw = null;
@@ -1365,14 +1793,12 @@
 </script>
 
 <div class="space-y-4">
-	<Card
-		class="gap-0 rounded-[22px] border border-line/80 bg-card py-0 shadow-sm shadow-black/[0.025]"
-	>
+	<Card class="gap-0 rounded-[22px] border border-line/70 bg-card py-0 shadow-none">
 		<CardHeader class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-0">
 			<div class="min-w-0">
 				<CardTitle class="flex items-center gap-2.5 text-[15px] font-semibold">
 					<PageGlyph href="/zones" />
-					Zones de prospection
+					Campagnes de conquête
 				</CardTitle>
 			</div>
 
@@ -1389,7 +1815,7 @@
 						oninput={onCityInput}
 						onfocus={() => (cityOpen = citySuggestions.length > 0)}
 						placeholder="Chercher une ville…"
-						class="h-9 w-56 rounded-full border-0 bg-card2 pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/10"
+						class="h-9 w-56 rounded-[10px] border border-line/70 bg-card2 pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
 					/>
 					{#if citySearching}
 						<p class="absolute top-full left-0 mt-1 px-1 text-[11px] text-muted-foreground">
@@ -1421,7 +1847,7 @@
 				{#if $editing}
 					<Button size="sm" class="h-9 gap-1.5 px-3.5" onclick={startDrawing}>
 						<Plus class="size-3.5" strokeWidth={2} />
-						Nouvelle zone
+						Nouvelle campagne
 					</Button>
 					<Button variant="outline" size="sm" class="h-9 gap-1.5 px-3.5" onclick={startPlacingGms}>
 						<span class="text-[13px] leading-none">🏪</span>
@@ -1430,6 +1856,72 @@
 				{/if}
 			</div>
 		</CardHeader>
+
+		<!-- Filtre principal des campagnes : actives, terminées (conquises) ou disponibles (à refaire). -->
+		<div class="flex flex-wrap items-center justify-between gap-2 px-5 pt-3">
+			<div
+				class="flex flex-wrap items-center gap-1 rounded-[12px] border border-line/70 bg-card2 p-1"
+				role="tablist"
+				aria-label="Filtrer les campagnes"
+			>
+				{#each filtresCampagne as f (f.id)}
+					<button
+						type="button"
+						role="tab"
+						aria-selected={filtreCampagne === f.id}
+						class={[
+							'flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-bold transition-colors',
+							filtreCampagne === f.id ? 'territoire-tab-active' : 'territoire-tab-idle'
+						].join(' ')}
+						onclick={() => (filtreCampagne = f.id)}
+					>
+						<span
+							class="size-2 rounded-full"
+							style={`background:${filtreCampagne === f.id ? '#ffffff' : f.point}`}
+						></span>
+						{f.label}
+						<span
+							class={[
+								'rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold',
+								filtreCampagne === f.id ? 'bg-white/20 text-white' : 'bg-card text-muted-foreground'
+							].join(' ')}
+						>
+							{compteCampagnes[f.id]}
+						</span>
+					</button>
+				{/each}
+			</div>
+			<p class="text-[11px] text-muted-foreground">
+				{filtreCampagne === 'toutes'
+					? 'Toutes les campagnes de conquête'
+					: filtreCampagne === 'actives'
+						? 'Campagnes en cours, pas encore à 100 %'
+						: filtreCampagne === 'terminees'
+							? 'Campagnes à 100 % · territoire acquis'
+							: 'Territoires acquis depuis un an · à refaire'}
+			</p>
+		</div>
+
+		{#if filtreCampagne === 'disponibles' && campagnesDisponibles.length}
+			<div class="mx-5 mt-3 flex flex-wrap gap-2 rounded-2xl bg-amber-500/10 p-3">
+				{#each campagnesDisponibles as c (c.id)}
+					<div class="flex flex-wrap items-center gap-2 rounded-xl bg-card px-3 py-2 text-[12px]">
+						<span class="font-semibold text-foreground">{c.name}</span>
+						<span class="text-muted-foreground">· acquis le {dateCourte(c.conqueredAt)}</span>
+						{#if $editing}
+							<Button
+								size="sm"
+								class="h-7 gap-1.5 px-2.5 text-[11px]"
+								onclick={() => demanderReactivation(c)}
+							>
+								<RotateCcw class="size-3" strokeWidth={1.8} />
+								Remettre en actif
+							</Button>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{/if}
 
 		<CardContent class="px-5 pt-4 pb-5">
 			<div
@@ -1546,25 +2038,20 @@
 							<div
 								class="flex items-center gap-2 rounded-xl bg-card2 px-2.5 py-1.5 text-[11.5px] text-muted-foreground"
 							>
-								<span class="size-2.5 shrink-0 rounded-full" style={`background:${ZONE_RED}`}
-								></span>
-								Rouge : jours avant re-prospection
+								<span class="size-2.5 shrink-0 rounded-full" style="background:#2563EB"></span>
+								Bleu : conquête en cours
 							</div>
 							<div
 								class="flex items-center gap-2 rounded-xl bg-card2 px-2.5 py-1.5 text-[11.5px] text-muted-foreground"
 							>
-								<span
-									class="size-2.5 shrink-0 rounded-full"
-									style={`background:${DEFAULT_ZONE_COLOR}`}
-								></span>
-								Autres zones : nom des commerciaux
+								<span class="size-2.5 shrink-0 rounded-full" style="background:#16A34A"></span>
+								Vert : territoire acquis
 							</div>
 							<div
 								class="flex items-center gap-2 rounded-xl bg-card2 px-2.5 py-1.5 text-[11.5px] text-muted-foreground"
 							>
-								<span class="size-2.5 shrink-0 rounded-full" style={`background:${COLOR_OLD}`}
-								></span>
-								Repassée en vert après 6 mois
+								<span class="size-2.5 shrink-0 rounded-full" style="background:#D97706"></span>
+								Ambre : refaisable après un an
 							</div>
 						</div>
 
@@ -1604,17 +2091,18 @@
 						{/if}
 					</aside>
 
-					<!-- Fiche de la zone sélectionnée -->
+					<!-- Fiche latérale de la campagne sélectionnée -->
 					{#if selectedZone}
 						{@const z = selectedZone}
+						{@const c = selectedCampagne}
 						<div
-							class="absolute top-4 left-4 z-10 flex w-72 max-w-[calc(100%-2rem)] flex-col gap-2.5 rounded-2xl bg-surface/90 p-4 shadow-[0_18px_50px_-24px_rgba(0,0,0,0.55)] ring-1 ring-black/5 backdrop-blur"
+							class="absolute top-4 left-4 z-10 flex w-80 max-w-[calc(100%-2rem)] flex-col gap-2.5 rounded-2xl bg-surface/90 p-4 shadow-[0_18px_50px_-24px_rgba(0,0,0,0.55)] ring-1 ring-black/5 backdrop-blur"
 						>
 							<div class="flex items-start justify-between gap-2">
 								<div class="flex min-w-0 items-center gap-2">
 									<span
 										class="size-3.5 shrink-0 rounded-full border border-white/40"
-										style={`background:${zoneColor(z)}`}
+										style={`background:${c ? couleurCampagne(c) : zoneColor(z)}`}
 									></span>
 									<div class="min-w-0 leading-tight">
 										<p
@@ -1625,9 +2113,12 @@
 										<div class="mt-1 flex items-center gap-1.5">
 											<span
 												class="rounded-full bg-brand/10 px-2 py-0.5 text-[9.5px] font-semibold text-brand"
-												>Équipe</span
 											>
-											<p class="text-[11px] font-medium text-muted-foreground">Secteur partagé</p>
+												Équipe
+											</span>
+											<p class="text-[11px] font-medium text-muted-foreground">
+												{c ? campagneStatutLabel(c) : 'Campagne de conquête'}
+											</p>
 										</div>
 									</div>
 								</div>
@@ -1653,25 +2144,102 @@
 								</div>
 							</div>
 
-							<div class="divide-y divide-line rounded-xl bg-card2 px-3 text-[12px]">
-								<div class="flex items-center justify-between gap-3 py-1.5">
-									<span class="text-muted-foreground">Dernière prospection</span>
-									<span class="font-semibold text-foreground">{formatDate(z.lastProspected)}</span>
+							{#if c}
+								{@const pct = Math.max(0, Math.min(100, Number(c.percent ?? 0)))}
+								{@const teinte = couleurCampagne(c)}
+								<div class="space-y-2 rounded-xl bg-card2 p-3">
+									<div class="flex items-center justify-between gap-2">
+										<span
+											class="flex items-center gap-1.5 text-[11px] font-semibold text-foreground"
+										>
+											<Flag class="size-3.5" strokeWidth={1.8} style={`color:${teinte}`} />
+											{campagneStatutLabel(c)}
+										</span>
+										<span
+											class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+											style={`background:${teinte}22;color:${teinte}`}>{pct} %</span
+										>
+									</div>
+									<div class="h-1.5 overflow-hidden rounded-full bg-card">
+										<div
+											class="h-full rounded-full transition-[width]"
+											style={`width:${pct}%;background:${teinte}`}
+										></div>
+									</div>
+									<p class="text-[11.5px] text-muted-foreground">
+										{Number(c.exploredCount ?? 0)} / {Number(c.totalHouses ?? 0)} maisons explorées
+									</p>
+									{#if c.status === 'conquered'}
+										<p class="text-[11px] leading-snug text-muted-foreground">
+											Territoire acquis le {dateCourte(c.conqueredAt)}. Refaisable le
+											{dateCourte(c.refaisableAt)}.
+										</p>
+									{:else if c.status === 'a_refaire'}
+										<p class="text-[11px] leading-snug text-muted-foreground">
+											Acquis le {dateCourte(c.conqueredAt)}. Territoire de nouveau refaisable :
+											remets-le en actif pour repartir sur les maisons non explorées.
+										</p>
+										{#if $editing}
+											<Button
+												size="sm"
+												class="h-8 w-full gap-1.5"
+												onclick={() => {
+													reactivationCampagneId = c.id;
+													reactivationError = '';
+													reactivationOpen = true;
+												}}
+											>
+												<RotateCcw class="size-3.5" strokeWidth={1.8} />
+												Remettre en actif
+											</Button>
+										{/if}
+									{:else}
+										<p class="text-[11px] leading-snug text-muted-foreground">
+											Zoome sur le secteur pour voir les badges des maisons. L’exploration se fait
+											au retour sur le terrain, après les sonneries.
+										</p>
+									{/if}
+									{#if $editing}
+										<div class="flex gap-1.5">
+											<Button
+												size="sm"
+												class="h-8 flex-1 gap-1.5 px-2 text-[11px]"
+												onclick={focusSelectedZone}
+											>
+												Centrer
+											</Button>
+											<button
+												type="button"
+												class="h-8 rounded-md px-2 text-[11px] font-medium text-rose-500 transition-colors hover:bg-rose-500/10"
+												onclick={() => {
+													suppressionCampagneId = c.id;
+													suppressionCampagneOpen = true;
+												}}
+											>
+												Supprimer le territoire
+											</button>
+										</div>
+									{/if}
 								</div>
-								<div class="flex items-center justify-between gap-3 py-1.5">
-									<span class="text-muted-foreground">Prochaine prospection</span>
-									<span class="font-semibold text-foreground">
-										{z.lastProspected ? formatDate(nextProspectionDateISO(z.lastProspected)) : '—'}
-									</span>
+							{:else}
+								<div class="space-y-2 rounded-xl bg-card2 p-3">
+									<p class="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+										<Flag class="size-3.5 text-muted-foreground" strokeWidth={1.8} />
+										Aucune campagne de conquête
+									</p>
+									{#if $editing}
+										<Button
+											size="sm"
+											class="h-8 w-full gap-1.5"
+											disabled={campagneSaving}
+											onclick={openCampagneCreate}
+										>
+											<Flag class="size-3.5" strokeWidth={1.8} />
+											Créer la campagne
+										</Button>
+									{/if}
 								</div>
-								<div class="flex items-center justify-between gap-3 py-1.5">
-									<span class="text-muted-foreground">Statut</span>
-									<span
-										class="inline-flex rounded-full bg-card px-2 py-0.5 text-[11px] font-semibold"
-										style={`color:${zoneColor(z)}`}>{zoneStatus(z)}</span
-									>
-								</div>
-							</div>
+							{/if}
 
 							{#if selectedZoneGms.length}
 								<div class="space-y-1.5 border-t border-line pt-2.5">
@@ -1702,35 +2270,6 @@
 											{/if}
 										</div>
 									{/each}
-								</div>
-							{/if}
-
-							{#if $editing}
-								<div class="space-y-2 border-t border-line pt-2.5">
-									<div class="space-y-1">
-										<Label class="text-[11px] font-medium text-muted-foreground"
-											>Dernière prospection</Label
-										>
-										<Input
-											type="date"
-											value={z.lastProspected ?? ''}
-											oninput={(e) =>
-												saveZone({
-													id: z.id,
-													name: z.name,
-													lastProspected: e.currentTarget.value || undefined,
-													createdAt: z.createdAt,
-													geometry: z.geometry,
-													color: z.color ?? undefined,
-													greenWhenOld: z.greenWhenOld
-												})}
-											class="h-8 rounded-full border-0 bg-card2 text-[12px] shadow-none"
-										/>
-									</div>
-									<Button class="h-8 w-full bg-rose-600 hover:bg-rose-500" onclick={deleteSelected}>
-										<Trash2 class="size-3.5" strokeWidth={1.7} />
-										Supprimer le secteur
-									</Button>
 								</div>
 							{/if}
 						</div>
@@ -1787,19 +2326,131 @@
 	</DialogContent>
 </Dialog>
 
-<!-- Création / édition d'une zone : nom + couleur + option « 6 mois » -->
+<!-- Création d'une campagne sur une zone existante -->
+<Dialog bind:open={campagneDialogOpen}>
+	<DialogContent class="rounded-xl border-line bg-card sm:max-w-sm">
+		<DialogHeader>
+			<DialogTitle class="flex items-center gap-2">
+				<Flag class="size-4 text-brand" /> Créer la campagne
+			</DialogTitle>
+			<DialogDescription>
+				Inventaire automatique des maisons de la zone et suivi de l’exploration par toute l’équipe.
+			</DialogDescription>
+		</DialogHeader>
+		<div class="space-y-3">
+			<div class="space-y-1.5">
+				<Label for="campagne-nom">Nom de la campagne</Label>
+				<Input id="campagne-nom" bind:value={campagneFormName} class="border-input bg-base" />
+			</div>
+			<div class="space-y-1.5">
+				<Label for="campagne-consigne">Consigne (facultative)</Label>
+				<Textarea
+					id="campagne-consigne"
+					bind:value={campagneFormConsigne}
+					placeholder="Ex. Commencer par le centre-bourg."
+				/>
+			</div>
+			{#if campagneError}
+				<p class="rounded-xl bg-destructive/10 px-3 py-2.5 text-[12px] text-destructive">
+					{campagneError}
+				</p>
+			{/if}
+		</div>
+		<DialogFooter class="gap-2">
+			<Button
+				variant="outline"
+				disabled={campagneSaving}
+				onclick={() => (campagneDialogOpen = false)}
+			>
+				Annuler
+			</Button>
+			<Button disabled={campagneSaving || !campagneFormName.trim()} onclick={submitCampagneForm}>
+				{campagneSaving ? 'Inventaire en cours…' : 'Lancer la campagne'}
+			</Button>
+		</DialogFooter>
+	</DialogContent>
+</Dialog>
+
+<!-- Relance d'un territoire conquis depuis un an -->
+<Dialog bind:open={reactivationOpen}>
+	<DialogContent class="rounded-xl border-line bg-card sm:max-w-sm">
+		<DialogHeader>
+			<DialogTitle class="flex items-center gap-2">
+				<RotateCcw class="size-4 text-amber-500" /> Remettre en actif
+			</DialogTitle>
+			<DialogDescription>
+				Ce territoire est refaisable. En le remettant actif, les portes simplement « Porte sonnée »
+				ou « Exploré » seront supprimées pour être re-sonnées au prochain passage.
+			</DialogDescription>
+		</DialogHeader>
+		<p class="rounded-xl bg-card2 px-3 py-2.5 text-[12px] leading-relaxed text-muted-foreground">
+			Les portes déjà traitées, les questions posées, les RDV, les contacts et les ventes sont
+			conservés.
+		</p>
+		{#if reactivationError}
+			<p class="rounded-xl bg-destructive/10 px-3 py-2.5 text-[12px] text-destructive">
+				{reactivationError}
+			</p>
+		{/if}
+		<DialogFooter class="gap-2">
+			<Button
+				variant="outline"
+				disabled={reactivationBusy}
+				onclick={() => (reactivationOpen = false)}
+			>
+				Annuler
+			</Button>
+			<Button disabled={reactivationBusy} onclick={confirmerReactivation}>
+				{reactivationBusy ? 'Réinitialisation…' : 'Remettre en actif'}
+			</Button>
+		</DialogFooter>
+	</DialogContent>
+</Dialog>
+
+<!-- Suppression d'une campagne -->
+<Dialog bind:open={suppressionCampagneOpen}>
+	<DialogContent class="rounded-xl border-line bg-card sm:max-w-sm">
+		<DialogHeader>
+			<DialogTitle>Supprimer le territoire ?</DialogTitle>
+			<DialogDescription>
+				La campagne, son suivi et le territoire seront supprimés pour toute l’équipe. Les portes
+				réelles déjà posées sur le terrain restent intactes.
+			</DialogDescription>
+		</DialogHeader>
+		<DialogFooter class="gap-2">
+			<Button
+				variant="outline"
+				disabled={suppressionCampagneBusy}
+				onclick={() => (suppressionCampagneOpen = false)}
+			>
+				Annuler
+			</Button>
+			<Button
+				class="bg-rose-600 hover:bg-rose-500"
+				disabled={suppressionCampagneBusy}
+				onclick={confirmerSuppressionCampagne}
+			>
+				{suppressionCampagneBusy ? 'Suppression…' : 'Supprimer le territoire'}
+			</Button>
+		</DialogFooter>
+	</DialogContent>
+</Dialog>
+
+<!-- Création / édition d'une campagne : dessin du territoire, nom et couleur -->
 <Dialog bind:open={zoneDialogOpen}>
 	<DialogContent class="rounded-xl border-line bg-card sm:max-w-sm">
 		<DialogHeader>
-			<DialogTitle>{zoneFormId ? 'Modifier la zone' : 'Nouvelle zone'}</DialogTitle>
+			<DialogTitle>{zoneFormId ? 'Modifier la campagne' : 'Nouvelle campagne'}</DialogTitle>
 			<DialogDescription>
-				Ce secteur sera partagé avec toute l’équipe de l’agence.
+				{zoneFormId
+					? 'Ce territoire et sa campagne sont partagés avec toute l’équipe.'
+					: 'Dessine le territoire : une campagne de conquête est créée automatiquement et partagée avec toute l’équipe.'}
 			</DialogDescription>
 		</DialogHeader>
 
 		<div class="space-y-3">
 			<div class="space-y-1.5">
-				<Label for="zone-name">Nom du secteur partagé</Label>
+				<Label for="zone-name">Nom de la campagne</Label>
 				<Input
 					id="zone-name"
 					bind:value={zoneFormName}
@@ -1829,6 +2480,13 @@
 					{/each}
 				</div>
 			</div>
+			{#if !zoneFormId}
+				<div class="rounded-xl bg-brand/10 px-3 py-2.5 text-[11.5px] leading-snug text-brand">
+					<span class="font-semibold">Campagne de conquête automatique.</span> L’inventaire des maisons
+					de ce territoire est calculé dès la création, puis la campagne apparaît sur la carte pour toute
+					l’équipe.
+				</div>
+			{/if}
 		</div>
 
 		<DialogFooter class="gap-2">
@@ -1838,7 +2496,7 @@
 			</Button>
 			<Button onclick={submitZoneForm} disabled={!zoneFormName.trim()}>
 				<Check class="size-4" strokeWidth={1.7} />
-				Enregistrer
+				{zoneFormId ? 'Enregistrer' : 'Créer la campagne'}
 			</Button>
 		</DialogFooter>
 	</DialogContent>
@@ -1883,6 +2541,12 @@
 	}
 	/* Tag d'une zone : photo + nom du commercial (ou « X J » pour une zone
 	   rouge), avec un contour épais de la couleur de la zone. */
+	:global(.zone-tag-anchor) {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+	}
 	:global(.zone-tag) {
 		display: flex;
 		flex-direction: column;
@@ -1904,6 +2568,21 @@
 		white-space: nowrap;
 		pointer-events: none;
 		user-select: none;
+		transform: scale(var(--zone-tag-scale, 1));
+		transform-origin: center;
+	}
+	:global(.zone-tag__campagne) {
+		display: inline-block;
+		width: fit-content;
+		margin-top: 1px;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: var(--zone-tag-color, #2563eb);
+		color: #ffffff;
+		font-size: 10px;
+		font-weight: 800;
+		letter-spacing: 0.02em;
+		line-height: 1.25;
 	}
 	:global(.zone-tag__row) {
 		display: flex;
@@ -1940,37 +2619,51 @@
 		letter-spacing: 0.03em;
 		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 	}
-	/* Pin GMS 🏪 : bulle avec pointe posée sur la carte */
+	/* Pin GMS 🏪 : écusson hexagonal bombé façon badge de la carte mobile */
 	:global(.gms-pin) {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		place-items: center;
-		width: 32px;
-		height: 32px;
-		background: #f59e0b; /* amber-500 */
-		border: 2px solid rgba(255, 255, 255, 0.95);
-		border-radius: 50%;
-		box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+		width: 38px;
+		height: 38px;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: linear-gradient(135deg, #fcc163 0%, #f59e0b 52%, #bf7c09 100%);
+		clip-path: polygon(50% 0%, 92.5% 24.5%, 92.5% 65.5%, 50% 98.5%, 7.5% 65.5%, 7.5% 24.5%);
+		filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.38));
+		box-shadow: none;
 		cursor: pointer;
-		transform: translateY(-2px);
-		transition: transform 0.15s ease;
-		font-size: 16px;
+		transform: rotate(-4.3deg) translateY(-1px);
+		transition:
+			transform 0.15s ease,
+			filter 0.15s ease;
+		font-size: 15px;
 		line-height: 1;
+		text-shadow: none;
 	}
-	:global(.gms-pin::after) {
+	:global(.gms-pin::before) {
 		content: '';
 		position: absolute;
-		bottom: -7px;
 		left: 50%;
-		width: 10px;
-		height: 10px;
-		background: #f59e0b;
-		border-right: 2px solid rgba(255, 255, 255, 0.95);
-		border-bottom: 2px solid rgba(255, 255, 255, 0.95);
-		border-radius: 0 0 2px 0;
-		transform: translateX(-50%) rotate(45deg);
+		top: 47%;
+		width: 21px;
+		height: 21px;
+		transform: translate(-50%, -50%);
+		border-radius: 50%;
+		background: radial-gradient(circle at 35% 32%, #ffffff 0%, #ffffff 55%, #f2f4f8 100%);
+		box-shadow:
+			inset 0 -2px 4px rgba(15, 23, 42, 0.12),
+			0 1px 2px rgba(15, 23, 42, 0.18);
+		z-index: -1;
+	}
+	:global(.gms-pin::after) {
+		content: none;
+		display: none;
 	}
 	:global(.gms-pin:hover) {
-		transform: translateY(-2px) scale(1.15);
+		transform: rotate(-4.3deg) translateY(-2px) scale(1.12);
+		filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.42));
 	}
 </style>

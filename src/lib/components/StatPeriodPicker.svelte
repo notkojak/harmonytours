@@ -72,19 +72,21 @@
 
 	const periodeLabel = $derived(statsPeriod.period === 'mois' ? moisLabel : semaineLabel);
 	const fleche =
-		'grid h-full w-9 place-items-center text-white/45 transition-colors hover:bg-white/10 hover:text-white';
+		'grid h-full w-9 place-items-center text-white/55 transition-colors hover:bg-white/[0.08] hover:text-white';
 </script>
 
 <div class="flex items-center gap-2">
-	<div class="inline-grid h-10 grid-cols-3 items-stretch gap-1 rounded-full bg-white/5 p-1">
+	<div
+		class="inline-grid h-10 grid-cols-3 items-stretch gap-1 rounded-[12px] border border-white/10 bg-white/[0.05] p-1"
+	>
 		{#each periods as period}
 			<button
 				type="button"
 				class={[
-					'flex items-center justify-center rounded-full px-3.5 text-[12px] font-medium transition-all duration-150',
+					'flex items-center justify-center rounded-[8px] px-3.5 text-[12px] font-semibold transition-all duration-150',
 					statsPeriod.period === period.value
-						? 'bg-[#8AB4F8] text-[#0B1B33]'
-						: 'text-white/50 hover:bg-white/10 hover:text-white'
+						? 'border border-white/15 bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+						: 'border border-transparent text-white/60 hover:bg-white/[0.07] hover:text-white'
 				].join(' ')}
 				onclick={() => (statsPeriod.period = period.value)}
 			>
@@ -96,7 +98,7 @@
 	{#if statsPeriod.period === 'jour'}
 		<Popover>
 			<PopoverTrigger
-				class="flex h-10 items-center gap-2 rounded-full bg-white/5 px-4 text-[12.5px] font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+				class="flex h-10 items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.06] px-4 text-[12.5px] font-semibold text-white/75 transition-colors hover:bg-white/[0.10] hover:text-white"
 			>
 				<CalendarDays class="size-3.5" strokeWidth={1.7} />
 				{formattedDate}
@@ -111,10 +113,12 @@
 			</PopoverContent>
 		</Popover>
 	{:else}
-		<div class="flex h-10 items-center rounded-full bg-white/5">
+		<div
+			class="flex h-10 items-center overflow-hidden rounded-[10px] border border-white/10 bg-white/[0.06]"
+		>
 			<button
 				type="button"
-				class={['rounded-l-full', fleche].join(' ')}
+				class={['rounded-l-[9px]', fleche].join(' ')}
 				onclick={() => shift(-1)}
 				aria-label={statsPeriod.period === 'mois' ? 'Mois précédent' : 'Semaine précédente'}
 				title={statsPeriod.period === 'mois' ? 'Mois précédent' : 'Semaine précédente'}
@@ -128,7 +132,7 @@
 			</span>
 			<button
 				type="button"
-				class={['rounded-r-full', fleche].join(' ')}
+				class={['rounded-r-[9px]', fleche].join(' ')}
 				onclick={() => shift(1)}
 				aria-label={statsPeriod.period === 'mois' ? 'Mois suivant' : 'Semaine suivante'}
 				title={statsPeriod.period === 'mois' ? 'Mois suivant' : 'Semaine suivante'}

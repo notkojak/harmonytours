@@ -136,7 +136,7 @@
 	} from '$lib/components/ui/select/index.js';
 	import { Textarea } from '$lib/components/ui/textarea/index.js';
 	import VenteParcours from '$lib/components/VenteParcours.svelte';
-	import { contactSources, sourceClass, type ContactSource } from '$lib/data/sources';
+	import { contactSources, sourceClass, sourceLabel, type ContactSource } from '$lib/data/sources';
 	import { FAMILLES } from '$lib/data/catalogue';
 	import { binomeClient } from '$lib/data/commercial';
 	import { formatPhone, onPhoneInput } from '$lib/data/phone';
@@ -300,6 +300,13 @@
 			.filter((v) => v.statut !== 'annulée')
 			.reduce((somme, v) => somme + v.totalTTC, 0)
 	);
+	const ventesListe = $derived(ventes.data ?? []);
+	const ventesValides = $derived(
+		ventesListe.filter((v) => !v.statut || v.statut === 'valide').length
+	);
+	const ventesATraiter = $derived(
+		ventesListe.filter((v) => v.statut === 'en attente' || v.statut === 'erreur').length
+	);
 
 	let saleOpen = $state(false);
 	let saleEditOpen = $state(false);
@@ -347,8 +354,12 @@
 	// Fond de la carte assorti à l'état de la vente : une vente annulée reprend le
 	// rouge d'un RDV annulé, une vente posée le vert de sa puce « Posée » ; erreur
 	// et en attente gardent leur teinte, les autres restent très diluées.
-	const venteCardClass = (_s: string | undefined | null, _suivi?: string | null): string =>
-		'bg-card';
+	const venteCardClass = (s: string | undefined | null, _suivi?: string | null): string => {
+		if (s === 'erreur') return 'border-l-4 border-l-orange-500/80 bg-card';
+		if (s === 'annulée') return 'border-l-4 border-l-red-500/80 bg-card';
+		if (s === 'en attente') return 'border-l-4 border-l-sky-500/80 bg-card';
+		return 'border-l-4 border-l-emerald-500/75 bg-card';
+	};
 	const venteTotalClass = (s: string | undefined | null): string =>
 		s === 'erreur'
 			? 'text-orange-700 dark:text-orange-300'
@@ -1516,6 +1527,7 @@
 		if (s === 'INTERNET' || s === 'WEB') return '🌐';
 		if (s === 'RÉSEAU' || s === 'RESEAU') return '🤝';
 		if (s === 'STANDARD') return '📞';
+		if (s === 'LEAD') return '🌐';
 		return '📌';
 	}
 	function buildAnnonceRdv(c: ContactRow): string {
@@ -2046,7 +2058,7 @@
 														class={[
 															'inline-flex rounded-full px-2 py-px text-[10.5px] leading-snug font-semibold',
 															sourceClass(contact.source)
-														].join(' ')}>{contact.source}</span
+														].join(' ')}>{sourceLabel(contact.source)}</span
 													>
 												{:else}
 													<span class="text-[12px] text-muted-foreground">—</span>
@@ -2275,14 +2287,14 @@
 									<div class="space-y-1">
 										<div class="flex items-center justify-between gap-2">
 											<h3 class={CONTACT_SECTION_TITLE_CLASS}>
-												<ShoppingBag class="size-3.5 text-brand" strokeWidth={1.9} />
+												<ShoppingBag class="size-3.5 text-foreground" strokeWidth={1.9} />
 												Ventes
 											</h3>
 											{#if canWrite}
 												<Button
 													variant={(ventes.data?.length ?? 0) > 0 ? 'secondary' : 'default'}
 													size="xs"
-													class="h-8 shrink-0 rounded-full px-3 text-[11.5px]"
+													class="h-8 shrink-0 rounded-[11px] px-3 text-[11.5px]"
 													onclick={() => (saleOpen = true)}
 												>
 													<Plus class="size-3.5" />
@@ -2290,16 +2302,51 @@
 												</Button>
 											{/if}
 										</div>
-										{#if (ventes.data?.length ?? 0) > 0}
-											<p class="text-[11.5px] text-muted-foreground tabular-nums">
-												{ventes.data?.length} dossier{(ventes.data?.length ?? 0) > 1 ? 's' : ''}
-												<span class="mx-1 text-line-strong">·</span>
-												<span class="font-semibold text-foreground"
-													>{fmtMoney(totalVentesTTC)} € TTC</span
-												>
-											</p>
-										{/if}
 									</div>
+
+									{#if ventesListe.length > 0}
+										<div class="grid grid-cols-3 gap-2">
+											<div class="rounded-[13px] border border-line/70 bg-card2/60 px-3 py-2.5">
+												<p
+													class="text-[9px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
+												>
+													Dossiers
+												</p>
+												<p
+													class="mt-1 text-[18px] leading-none font-extrabold text-foreground tabular-nums"
+												>
+													{ventesListe.length}
+												</p>
+											</div>
+											<div class="rounded-[13px] border border-line/70 bg-card2/60 px-3 py-2.5">
+												<p
+													class="text-[9px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
+												>
+													Total TTC
+												</p>
+												<p
+													class="mt-1 truncate text-[16px] leading-none font-extrabold text-foreground tabular-nums"
+												>
+													{fmtMoney(totalVentesTTC)} €
+												</p>
+											</div>
+											<div class="rounded-[13px] border border-line/70 bg-card2/60 px-3 py-2.5">
+												<p
+													class="text-[9px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
+												>
+													Validées
+												</p>
+												<p
+													class="mt-1 flex items-baseline gap-1.5 text-[18px] leading-none font-extrabold text-emerald-700 tabular-nums dark:text-emerald-300"
+												>
+													{ventesValides}{#if ventesATraiter > 0}<span
+															class="text-[10px] font-bold text-orange-600 dark:text-orange-300"
+															>· {ventesATraiter} à traiter</span
+														>{/if}
+												</p>
+											</div>
+										</div>
+									{/if}
 
 									{#if (ventes.data?.length ?? 0) > 0}
 										<div class="space-y-1.5">
@@ -2313,7 +2360,7 @@
 												{@const produitLabel = produits.join(' · ')}
 												<article
 													class={[
-														'overflow-hidden rounded-2xl border border-line/70 bg-card shadow-sm shadow-black/[0.025]',
+														'overflow-hidden rounded-[18px] border border-line/70 bg-card shadow-none',
 														venteCardClass(vente.statut, suiviDeVente(vente))
 													].join(' ')}
 												>
@@ -2323,7 +2370,7 @@
 													>
 														<div class="flex min-w-0 flex-1 items-start gap-2.5">
 															<span
-																class="grid size-8 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand"
+																class="grid size-8 shrink-0 place-items-center rounded-[10px] border border-line/60 bg-card2 text-foreground"
 															>
 																<Package class="size-4" strokeWidth={1.8} />
 															</span>
@@ -2349,7 +2396,9 @@
 																</div>
 															</div>
 														</div>
-														<div class="shrink-0 rounded-xl bg-card2/70 px-3 py-2 text-right">
+														<div
+															class="shrink-0 rounded-[12px] border border-line/60 bg-card2 px-3 py-2 text-right"
+														>
 															<p
 																class={[
 																	'text-[18px] leading-none font-bold tracking-[-0.03em] tabular-nums',
@@ -2369,7 +2418,9 @@
 
 													<!-- Les trois dates du dossier -->
 													<div class="mt-2.5 grid grid-cols-3 gap-1.5 px-2.5">
-														<div class="rounded-lg border border-line/60 bg-card px-2 py-1.5">
+														<div
+															class="rounded-[10px] border border-line/70 bg-card2/50 px-2.5 py-2"
+														>
 															<p
 																class="text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
 															>
@@ -2399,7 +2450,7 @@
 
 														<Popover>
 															<PopoverTrigger
-																class="rounded-lg border border-line/60 bg-card px-2 py-1.5 text-left transition-colors hover:border-brand/30 hover:bg-card2/40"
+																class="rounded-[10px] border border-line/70 bg-card2/50 px-2.5 py-2 text-left transition-colors hover:border-line-strong hover:bg-card2"
 															>
 																<div class="flex items-center justify-between gap-1">
 																	<p
@@ -2466,7 +2517,7 @@
 
 														<Popover>
 															<PopoverTrigger
-																class="rounded-lg border border-line/60 bg-card px-2 py-1.5 text-left transition-colors hover:border-brand/30 hover:bg-card2/40"
+																class="rounded-[10px] border border-line/70 bg-card2/50 px-2.5 py-2 text-left transition-colors hover:border-line-strong hover:bg-card2"
 															>
 																<div class="flex items-center justify-between gap-1">
 																	<p
@@ -2534,7 +2585,7 @@
 
 													<!-- Parcours du dossier et état de confortation -->
 													<div
-														class="mx-2.5 mt-2 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-line/60 bg-card/80 p-2"
+														class="mx-2.5 mt-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-[12px] border border-line/70 bg-card2/50 p-2.5"
 													>
 														<div class="min-w-0">
 															<VenteParcours {vente} />
@@ -2549,13 +2600,12 @@
 																	<SelectTrigger
 																		size="xs"
 																		style="background-color: transparent"
-																		class="w-fit shrink-0 border-0 p-0 font-semibold data-[size=xs]:h-auto data-[size=xs]:gap-1 data-[size=xs]:py-0 data-[size=xs]:pr-0.5 data-[size=xs]:pl-0 data-[size=xs]:text-[11px] [&>svg]:opacity-60"
+																		class="h-7 w-fit shrink-0 rounded-[9px] border border-line/70 bg-card2/60 px-2.5 text-[10.5px] font-bold shadow-none data-[size=xs]:h-7 data-[size=xs]:gap-1 data-[size=xs]:px-2.5 data-[size=xs]:py-0 data-[size=xs]:text-[10.5px] [&>svg]:opacity-60"
 																	>
 																		<span
 																			data-slot="select-value"
 																			class={[
-																				PUCE,
-																				'font-bold',
+																				'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap',
 																				venteStatutClass(vente.statut)
 																			].join(' ')}
 																		>
@@ -2583,7 +2633,7 @@
 																	<SelectTrigger
 																		size="xs"
 																		class={[
-																			'w-fit shrink-0 rounded-full border-0 px-2 py-1 text-[10px] font-semibold shadow-none data-[size=xs]:h-auto data-[size=xs]:gap-0.5 data-[size=xs]:py-1 data-[size=xs]:pr-1 data-[size=xs]:pl-2 data-[size=xs]:text-[10px] [&>svg]:size-2.5 [&>svg]:opacity-60',
+																			'h-7 w-fit shrink-0 rounded-[9px] border border-line/70 bg-card2/60 px-2.5 text-[10.5px] font-bold shadow-none data-[size=xs]:h-7 data-[size=xs]:gap-0.5 data-[size=xs]:px-2.5 data-[size=xs]:py-0 data-[size=xs]:text-[10.5px] [&>svg]:size-2.5 [&>svg]:opacity-60',
 																			paiementClass(vente.paiement, vente.fiStatut, vente.fiAccepte)
 																		].join(' ')}
 																		aria-label="Changer l'état du financement"
@@ -2605,11 +2655,11 @@
 																aria-checked={!!vente.confortee}
 																aria-label="Vente confortée"
 																onclick={() => toggleConfortation(vente._id, !vente.confortee)}
-																class="flex h-6 items-center gap-1 rounded-full bg-card px-1 text-[10px] font-semibold transition-colors hover:bg-card2"
+																class="flex h-7 items-center gap-1 rounded-[9px] border border-line/70 bg-card2/60 px-2.5 text-[10.5px] font-bold transition-colors hover:bg-card2"
 															>
 																<span
 																	class={[
-																		'rounded-sm px-1.5 py-0.5 text-[10px] font-bold',
+																		'rounded-md px-1.5 py-0.5 text-[10px] font-bold',
 																		confortationClass(vente.confortee)
 																	].join(' ')}
 																>
@@ -2630,12 +2680,12 @@
 																</span>
 															</button>
 															<span
-																class="flex h-6 items-center gap-1 rounded-full bg-card px-1"
+																class="flex h-7 items-center gap-1 rounded-[9px] border border-line/70 bg-card2/60 px-2.5 text-[10.5px] font-bold"
 																title="Une date passée ne vaut pas confirmation : valide l'étape pour la clôturer"
 															>
 																<span
 																	class={[
-																		'rounded-sm px-1.5 py-0.5 text-[10px] font-bold',
+																		'rounded-md px-1.5 py-0.5 text-[10px] font-bold',
 																		suiviClass(suiviDeVente(vente))
 																	].join(' ')}
 																>
@@ -2644,7 +2694,7 @@
 																{#if canWrite && etapeAConfirmer(vente)}
 																	<button
 																		type="button"
-																		class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
+																		class="inline-flex h-5 items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 text-[9.5px] font-bold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300"
 																		onclick={() =>
 																			confirmerEtapeVente(
 																				vente._id,
@@ -2666,7 +2716,9 @@
 													{/if}
 
 													<!-- Actions séparées des indicateurs de suivi regroupés juste au-dessus. -->
-													<div class="flex justify-end gap-0.5 px-2 pt-0.5 pb-1">
+													<div
+														class="mt-2 flex justify-end gap-0.5 border-t border-line/50 px-3 py-1.5"
+													>
 														<div class="flex shrink-0 items-center gap-0.5">
 															{#if canWrite}
 																<button
@@ -2821,12 +2873,12 @@
 									<Select type="single" bind:value={editSource}>
 										<SelectTrigger id="editContactSource" class={CONTACT_FIELD_CLASS}>
 											<span data-slot="select-value" class={editSource ? '' : 'text-ink-mute'}>
-												{editSource ? editSource : 'Choisir une source'}
+												{editSource ? sourceLabel(editSource) : 'Choisir une source'}
 											</span>
 										</SelectTrigger>
 										<SelectContent>
 											{#each contactSources as item}
-												<SelectItem value={item}>{item}</SelectItem>
+												<SelectItem value={item}>{sourceLabel(item)}</SelectItem>
 											{/each}
 										</SelectContent>
 									</Select>

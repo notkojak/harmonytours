@@ -20,7 +20,7 @@
 <header class="flex shrink-0 items-center gap-2 px-1 pt-1 pb-1.5 sm:gap-3 sm:px-2">
 	<button
 		type="button"
-		class="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/15 hover:text-white lg:hidden"
+		class="grid size-8 shrink-0 place-items-center rounded-[10px] border border-white/10 bg-white/[0.08] text-white/80 transition-colors hover:bg-white/[0.14] hover:text-white lg:hidden"
 		onclick={() => onMenu?.()}
 		aria-label="Ouvrir le menu"
 	>
@@ -40,7 +40,7 @@
 		{/if}
 		<button
 			type="button"
-			class="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/70 transition-colors hover:bg-white/15 hover:text-white"
+			class="grid size-8 shrink-0 place-items-center rounded-[10px] border border-white/10 bg-white/[0.08] text-white/80 transition-colors hover:bg-white/[0.14] hover:text-white"
 			onclick={toggleTheme}
 			aria-label={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
 			title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
