@@ -26,7 +26,10 @@ export const SUIVI_TIMES = [
  *   la même bordure/surface.
  */
 export const CONTACT_FIELD_CLASS =
-	'h-10 w-full rounded-xl bg-card2 px-3.5 text-[13px] text-foreground transition-colors hover:bg-card2/80 focus-visible:bg-card2 data-[size=default]:h-10';
+	'h-10 w-full rounded-xl bg-white px-3.5 text-[13px] text-[#101218] caret-[#101218] transition-colors placeholder:text-[#8e8e9b] hover:bg-white focus-visible:bg-white data-[size=default]:h-10 [&_svg]:text-[#5f5f66]';
+
+export const CONTACT_TEXTAREA_CLASS =
+	'min-h-24 rounded-xl border-line bg-white text-[13px] text-[#101218] caret-[#101218] shadow-none placeholder:text-[#8e8e9b]';
 
 export const CONTACT_SECTION_CLASS = 'rounded-2xl bg-card2/60 p-4';
 

@@ -167,6 +167,7 @@
 		CONTACT_LABEL_CLASS,
 		CONTACT_SECTION_CLASS,
 		CONTACT_SECTION_TITLE_CLASS,
+		CONTACT_TEXTAREA_CLASS,
 		CONTACT_VIEW_CARD_CLASS,
 		initialsOf,
 		rdvStatusClass,
@@ -3120,7 +3121,7 @@
 								aria-label="Informations sur le contact"
 								placeholder="Notes libres sur le contact…"
 								bind:value={editNote}
-								class="min-h-24 rounded-xl border-line bg-card shadow-none"
+								class={CONTACT_TEXTAREA_CLASS}
 							/>
 						</section>
 

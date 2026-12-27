@@ -41,6 +41,7 @@
 		CONTACT_LABEL_CLASS,
 		CONTACT_SECTION_CLASS,
 		CONTACT_SECTION_TITLE_CLASS,
+		CONTACT_TEXTAREA_CLASS,
 		SUIVI_TIMES,
 		suiviTileClass,
 		suiviTileIconClass
@@ -458,7 +459,7 @@
 								aria-label="Informations sur le contact"
 								placeholder="Notes libres sur le contact…"
 								bind:value={note}
-								class="min-h-24 rounded-xl border-line bg-card shadow-none"
+								class={CONTACT_TEXTAREA_CLASS}
 							/>
 						</div>
 					{/if}
